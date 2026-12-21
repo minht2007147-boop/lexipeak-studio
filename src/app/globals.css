@@ -35,8 +35,7 @@ body {
 }
 
 .studio-scroll::-webkit-scrollbar-track {
-  background: #F1F5F9;
-  border-radius: 9999px;
+  background: transparent;
 }
 
 .studio-scroll::-webkit-scrollbar-thumb {
@@ -48,10 +47,136 @@ body {
   background: #94A3B8;
 }
 
-/* Highlighted sentence in Reading Left Pane */
-.reading-highlight {
-  background-color: #FEF08A;
+/* Free-text Selection Highlight Colors */
+.reading-highlight,
+.hl-mark {
   border-radius: 3px;
-  padding: 1px 2px;
-  transition: background-color 0.15s ease;
+  padding: 0 2px;
+  cursor: pointer;
+  transition: filter 0.12s ease, box-shadow 0.12s ease;
+  color: #0F172A !important;
+}
+
+.hl-mark:hover {
+  filter: brightness(0.95);
+  box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.35);
+}
+
+.hl-yellow {
+  background-color: #FEF08A;
+}
+
+.hl-pink {
+  background-color: #FBCFE8;
+}
+
+.hl-mint {
+  background-color: #BBF7D0;
+}
+
+/* CD-IELTS Exam Shell Paper Themes */
+.exam-theme-light {
+  --exam-bg: #FFFFFF;
+  --exam-surface: #F8FAFC;
+  --exam-border: #E2E8F0;
+  --exam-ink: #0F172A;
+  --exam-ink-muted: #475569;
+  background-color: #FFFFFF;
+  color: #0F172A;
+}
+
+.exam-theme-warm {
+  --exam-bg: #FAF6EE;
+  --exam-surface: #F3ECE0;
+  --exam-border: #E2D6C1;
+  --exam-ink: #292524;
+  --exam-ink-muted: #57534E;
+  background-color: #FAF6EE;
+  color: #292524;
+}
+
+.exam-theme-warm .exam-pane {
+  background-color: #FAF6EE;
+  color: #292524;
+}
+
+.exam-theme-warm .exam-chrome {
+  background-color: #F5EFE4;
+  border-color: #DDD0B8;
+  color: #292524;
+}
+
+.exam-theme-contrast {
+  --exam-bg: #0F172A;
+  --exam-surface: #1E293B;
+  --exam-border: #334155;
+  --exam-ink: #F8FAFC;
+  --exam-ink-muted: #CBD5E1;
+  background-color: #0F172A;
+  color: #F8FAFC;
+}
+
+.exam-theme-contrast .exam-pane {
+  background-color: #0F172A;
+  color: #F1F5F9;
+}
+
+.exam-theme-contrast .exam-pane p,
+.exam-theme-contrast .exam-pane span,
+.exam-theme-contrast .exam-pane td,
+.exam-theme-contrast .exam-pane h2,
+.exam-theme-contrast .exam-pane h3 {
+  color: inherit;
+}
+
+.exam-theme-contrast .exam-chrome {
+  background-color: #0B1220;
+  border-color: #334155;
+  color: #F8FAFC;
+}
+
+.exam-theme-contrast .exam-surface-card {
+  background-color: #1E293B !important;
+  border-color: #334155 !important;
+  color: #F1F5F9 !important;
+}
+
+.exam-theme-contrast input[type="text"],
+.exam-theme-contrast input[type="number"],
+.exam-theme-contrast textarea {
+  background-color: #1E293B !important;
+  border-color: #475569 !important;
+  color: #F8FAFC !important;
+}
+
+.exam-theme-contrast input::placeholder,
+.exam-theme-contrast textarea::placeholder {
+  color: #94A3B8 !important;
+}
+
+.exam-theme-contrast .studio-scroll::-webkit-scrollbar-thumb {
+  background: #475569;
+}
+
+/* Inline Cloze Input Polish */
+.inline-cloze-input {
+  display: inline-block;
+  vertical-align: baseline;
+  border: 1.5px solid #94A3B8;
+  border-radius: 6px;
+  padding: 1px 8px;
+  margin: 0 3px;
+  font-size: 0.92em;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+  background-color: #FFFFFF;
+  color: #0F172A;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.inline-cloze-input:focus {
+  outline: none;
+  border-color: #4F46E5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16);
 }

@@ -29,6 +29,7 @@ import { useAuth } from '@/context/AuthContext';
 import { ALL_SEED_SUMMARIES } from '@/lib/seed';
 import { ExamCategory, ExamSubmission, ExamSummary, VocabProgress } from '@/types/exam';
 import { ExamSvgCover } from './ExamSvgCover';
+import { ExamStartModal } from './ExamStartModal';
 
 const EXAM_COUNTDOWNS = [
   {
@@ -118,6 +119,7 @@ export function HomeStudioClient() {
   const [selectedCategory, setSelectedCategory] = useState<'Tất cả' | ExamCategory>('Tất cả');
   const [accessFilter, setAccessFilter] = useState<'all' | 'free' | 'vip'>('all');
   const [audioOnly, setAudioOnly] = useState(false);
+  const [selectedExamForModal, setSelectedExamForModal] = useState<ExamSummary | null>(null);
 
   // Seed catalog once via API and subscribe to public /exams collection
   useEffect(() => {
@@ -859,9 +861,10 @@ export function HomeStudioClient() {
                       <span className="text-xs font-medium text-slate-500">
                         {exam.provinceOrSource}
                       </span>
-                      <Link
-                        href={`/exam/${exam.slug}`}
+                      <button
+                        type="button"
                         id={`exam-card-cta-${exam.slug}`}
+                        onClick={() => setSelectedExamForModal(exam)}
                         className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
                           locked
                             ? 'bg-amber-100 text-amber-900 hover:bg-amber-200'
@@ -873,13 +876,18 @@ export function HomeStudioClient() {
                             <Lock className="h-3.5 w-3.5" />
                             Mở khóa VIP
                           </>
+                        ) : completed ? (
+                          <>
+                            Chi tiết / Làm lại
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </>
                         ) : (
                           <>
-                            Làm bài ngay
+                            Bắt đầu làm bài
                             <ArrowRight className="h-3.5 w-3.5" />
                           </>
                         )}
-                      </Link>
+                      </button>
                     </div>
                   </article>
                 );
@@ -888,6 +896,14 @@ export function HomeStudioClient() {
           )}
         </div>
       </section>
+
+      <ExamStartModal
+        exam={selectedExamForModal}
+        submissions={submissions}
+        isVip={isVip}
+        onClose={() => setSelectedExamForModal(null)}
+        onUpgradeVip={() => openVipModal('elite', 'vietqr')}
+      />
     </div>
   );
 }

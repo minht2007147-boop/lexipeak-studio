@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   History,
   Trophy,
@@ -10,6 +11,9 @@ import {
   LogIn,
   BarChart3,
   ShieldAlert,
+  X,
+  Eye,
+  RotateCcw,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -33,9 +37,26 @@ function formatDuration(sec: number): string {
   return `${m}p ${String(s).padStart(2, '0')}s`;
 }
 
-export default function HistoryPage() {
+function MiniRing({ pct, size = 48, stroke = 5, color = '#4F46E5', label }: { pct: number; size?: number; stroke?: number; color?: string; label?: string }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const off = c - (Math.max(0, Math.min(100, pct)) / 100) * c;
+  return (
+    <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#E2E8F0" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={off} />
+      </svg>
+      <span className="absolute font-mono text-[11px] font-extrabold text-slate-800">{label ?? `${pct}%`}</span>
+    </div>
+  );
+}
+
+function HistoryPageInner() {
   const { user, loading, openAuthModal } = useAuth();
+  const searchParams = useSearchParams();
   const [submissions, setSubmissions] = useState<ExamSubmission[]>([]);
+  const [selectedSub, setSelectedSub] = useState<ExamSubmission | null>(null);
 
   useEffect(() => {
     if (!user) {
@@ -49,6 +70,12 @@ export default function HistoryPage() {
         const list = snap.docs.map((d) => d.data() as ExamSubmission);
         list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         setSubmissions(list);
+
+        const targetId = searchParams?.get('sub');
+        if (targetId) {
+          const matched = list.find((s) => s.submissionId === targetId);
+          if (matched) setSelectedSub(matched);
+        }
       },
       (err) => {
         try {
@@ -57,7 +84,7 @@ export default function HistoryPage() {
       }
     );
     return () => unsub();
-  }, [user]);
+  }, [user, searchParams]);
 
   const trendData = useMemo(() => {
     return [...submissions]
@@ -141,7 +168,6 @@ export default function HistoryPage() {
         </div>
       ) : (
         <>
-          {/* Recharts Analytics Grid */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5">
               <div className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
@@ -187,7 +213,6 @@ export default function HistoryPage() {
             </div>
           </div>
 
-          {/* Submissions List */}
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -237,12 +262,20 @@ export default function HistoryPage() {
                       <td className="px-4 py-3.5 text-slate-500">
                         {new Date(sub.createdAt).toLocaleString('vi-VN')}
                       </td>
-                      <td className="px-4 py-3.5 text-right">
+                      <td className="px-4 py-3.5 text-right space-x-3 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSub(sub)}
+                          className="inline-flex items-center gap-1 font-bold text-slate-700 hover:text-indigo-600"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          Xem chi tiết
+                        </button>
                         <Link
                           href={`/exam/${sub.examSlug}`}
                           className="inline-flex items-center gap-1 font-bold text-indigo-600 hover:underline"
                         >
-                          Luyện lại
+                          Làm lại
                           <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                       </td>
@@ -254,6 +287,137 @@ export default function HistoryPage() {
           </div>
         </>
       )}
+
+      {/* Submission Detail Donut Modal */}
+      {selectedSub && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={() => setSelectedSub(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                  Báo cáo kết quả · {selectedSub.examMode === 'real' ? 'Thi Thật' : 'Luyện Tập'}
+                </span>
+                <h2 className="mt-0.5 text-base font-extrabold text-slate-900">
+                  {selectedSub.examTitle}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedSub(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5">
+              <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+                <MiniRing
+                  size={128}
+                  stroke={10}
+                  pct={selectedSub.percentage}
+                  color={selectedSub.percentage >= 80 ? '#10B981' : '#4F46E5'}
+                  label={`${selectedSub.score.toFixed(1)}/${selectedSub.maxScore.toFixed(1)}`}
+                />
+                <div className="flex-1 space-y-2 text-center sm:text-left">
+                  <div className="text-xl font-extrabold text-slate-900">
+                    Đạt {selectedSub.percentage}% tổng điểm
+                  </div>
+                  <div className="flex flex-wrap justify-center sm:justify-start gap-2 text-xs text-slate-600">
+                    <span className="rounded-lg bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700">
+                      Đúng {selectedSub.correctCount}/{selectedSub.totalGradable} ý
+                    </span>
+                    <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold">
+                      Thời gian: {formatDuration(selectedSub.timeSpentSec)}
+                    </span>
+                    <span className="rounded-lg bg-slate-100 px-2.5 py-1">
+                      {new Date(selectedSub.createdAt).toLocaleString('vi-VN')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {selectedSub.sectionScores?.length > 0 && (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {selectedSub.sectionScores.map((sec) => {
+                    const pct = sec.max > 0 ? Math.round((sec.earned / sec.max) * 100) : 0;
+                    return (
+                      <div key={sec.sectionId} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                        <MiniRing pct={pct} size={46} stroke={5} color={pct >= 75 ? '#10B981' : '#4F46E5'} />
+                        <div className="text-xs min-w-0">
+                          <div className="truncate font-bold text-slate-900">{sec.title}</div>
+                          <div className="font-mono font-semibold text-indigo-700">
+                            {sec.earned.toFixed(2)} / {sec.max.toFixed(2)}đ
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {selectedSub.writingEvaluations?.length > 0 && (
+                <div className="space-y-2.5">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-indigo-700">
+                    Đánh giá AI Writing Examiner
+                  </h3>
+                  {selectedSub.writingEvaluations.map((w, idx) => (
+                    <div key={w.questionId} className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-slate-900">Writing Task {idx + 1} ({w.wordCount} từ)</span>
+                        <span className="rounded-full bg-indigo-600 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+                          {w.overallScore.toFixed(2)}/{w.maxScore.toFixed(2)} · {w.bandEquivalent}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                        {w.criteria.map((c) => (
+                          <div key={c.criterion} className="rounded bg-white p-2 ring-1 ring-slate-200">
+                            <div className="flex justify-between font-bold text-slate-800">
+                              <span className="truncate">{c.criterion}</span>
+                              <span className="font-mono text-indigo-700">{c.score}/{c.maxScore}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2.5 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSub(null)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Đóng
+                </button>
+                <Link
+                  href={`/exam/${selectedSub.examSlug}?mode=practice`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-indigo-700"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Làm lại đề này
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+export default function HistoryPage() {
+  return (
+    <Suspense fallback={<div className="py-16 text-center text-sm text-slate-500">Đang tải lịch sử...</div>}>
+      <HistoryPageInner />
+    </Suspense>
   );
 }
