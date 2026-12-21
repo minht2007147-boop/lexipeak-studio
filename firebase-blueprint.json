@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "ExamSummary": {
+      "title": "Exam Public Catalog Summary",
+      "description": "Public catalog metadata for practice exams without answers or transcripts",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 120, "pattern": "^[a-z0-9-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "maxLength": 60 },
+        "level": { "type": "string", "maxLength": 60 },
+        "access": { "type": "string", "maxLength": 10 },
+        "mode": { "type": "string", "maxLength": 20 },
+        "featured": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "durationMin": { "type": "number" },
+        "questionCount": { "type": "number" },
+        "totalPoints": { "type": "number" },
+        "tags": { "type": "array" },
+        "coverTheme": { "type": "string", "maxLength": 20 },
+        "hasAudio": { "type": "boolean" },
+        "provinceOrSource": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["slug", "title", "category", "access", "mode", "isPublic", "durationMin", "questionCount"]
+    },
+    "ExamContent": {
+      "title": "Protected Exam Content & Official Answer Key",
+      "description": "Server-only full exam passages, audio links, answer keys, explanations, and bilingual transcripts",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 120 },
+        "summary": { "type": "object" },
+        "sections": { "type": "array" }
+      },
+      "required": ["slug", "summary", "sections"]
+    },
+    "VocabCard": {
+      "title": "Academic C1/C2 Vocabulary Flashcard",
+      "description": "Spaced-repetition C1/C2 academic vocabulary card",
+      "type": "object",
+      "properties": {
+        "cardId": { "type": "string", "maxLength": 80 },
+        "word": { "type": "string", "maxLength": 80 },
+        "phonetic": { "type": "string", "maxLength": 80 },
+        "partOfSpeech": { "type": "string", "maxLength": 40 },
+        "level": { "type": "string", "maxLength": 10 },
+        "access": { "type": "string", "maxLength": 10 },
+        "isPublic": { "type": "boolean" },
+        "meaningVi": { "type": "string", "maxLength": 300 },
+        "definitionEn": { "type": "string", "maxLength": 400 },
+        "exampleEn": { "type": "string", "maxLength": 400 },
+        "exampleVi": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["cardId", "word", "level", "isPublic", "meaningVi"]
+    },
+    "UserProfile": {
+      "title": "Student & Admin Profile",
+      "description": "Private per-user profile storing VIP plan, role, and daily study tracking",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 320 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 2048 },
+        "plan": { "type": "string", "maxLength": 20 },
+        "planExpiresAt": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "maxLength": 20 },
+        "aiWritingUsedToday": { "type": "number" },
+        "aiWritingDate": { "type": "string", "maxLength": 20 },
+        "studyDates": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["uid", "email", "displayName", "plan", "role", "createdAt", "updatedAt"]
+    },
+    "ExamSubmission": {
+      "title": "Graded Exam Submission",
+      "description": "Server-graded exam attempt owned by ownerId",
+      "type": "object",
+      "properties": {
+        "submissionId": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 320 },
+        "examSlug": { "type": "string", "maxLength": 120 },
+        "examTitle": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 60 },
+        "examMode": { "type": "string", "maxLength": 20 },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "percentage": { "type": "number" },
+        "timeSpentSec": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["submissionId", "ownerId", "examSlug", "score", "maxScore", "createdAt"]
+    },
+    "VocabProgress": {
+      "title": "SM-2 Vocabulary Review State",
+      "description": "Per-user SM-2 spaced repetition state for a vocabulary card",
+      "type": "object",
+      "properties": {
+        "progressId": { "type": "string", "maxLength": 180 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "cardId": { "type": "string", "maxLength": 80 },
+        "repetitions": { "type": "number" },
+        "easeFactor": { "type": "number" },
+        "intervalDays": { "type": "number" },
+        "nextReviewAt": { "type": "string", "maxLength": 40 },
+        "lastQuality": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["progressId", "ownerId", "cardId", "repetitions", "easeFactor", "intervalDays", "nextReviewAt", "lastQuality", "updatedAt"]
+    },
+    "VipPin": {
+      "title": "VIP Activation PIN",
+      "description": "Server-only one-time activation code for Sprint (30d), Pro (90d), or Elite (365d) VIP plans",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 40 },
+        "plan": { "type": "string", "maxLength": 20 },
+        "durationDays": { "type": "number" },
+        "status": { "type": "string", "maxLength": 20 },
+        "createdBy": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["code", "plan", "durationDays", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/exams/{examSlug}": {
+      "schema": "ExamSummary",
+      "description": "Public exam catalog summaries"
+    },
+    "/exam_contents/{examSlug}": {
+      "schema": "ExamContent",
+      "description": "Server-only full exam questions, official keys, and scripts"
+    },
+    "/vocab_cards/{cardId}": {
+      "schema": "VocabCard",
+      "description": "Public C1/C2 SRS vocabulary deck"
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private user account profile and VIP subscription status"
+    },
+    "/submissions/{submissionId}": {
+      "schema": "ExamSubmission",
+      "description": "Owner-scoped graded exam attempts"
+    },
+    "/vocab_progress/{progressId}": {
+      "schema": "VocabProgress",
+      "description": "Owner-scoped SM-2 flashcard review intervals"
+    },
+    "/vip_pins/{pinCode}": {
+      "schema": "VipPin",
+      "description": "Server-only VIP activation PIN codes"
+    }
+  }
+}
