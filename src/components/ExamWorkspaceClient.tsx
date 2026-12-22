@@ -30,11 +30,18 @@ import {
   StickyNote,
   ChevronDown,
   ChevronUp,
+  Volume2,
 } from 'lucide-react';
 import { auth } from '@/lib/firebase-client';
 import { useAuth } from '@/context/AuthContext';
 import { buildPartQuestionGroups } from '@/lib/question-groups';
 import { clearExamDraft, loadExamDraft, saveExamDraft } from '@/lib/exam-draft';
+import {
+  AN_GIANG_AUDIO_CHAPTERS,
+  buildScriptSegments,
+  findSegmentForQuestion,
+  ScriptSegment,
+} from '@/lib/script-segments';
 import {
   BilingualScriptBlock,
   ExamContent,
@@ -51,7 +58,8 @@ import {
   HighlightableText,
   useHighlights,
 } from './HighlightableText';
-import { ListeningAudioBar } from './ListeningAudioBar';
+import { ListeningAudioBar, ListeningAudioBarHandle } from './ListeningAudioBar';
+import { InteractiveListeningScript } from './InteractiveListeningScript';
 import { CdIeltsQuestionGroups } from './CdIeltsQuestionGroups';
 import { ExamResultDashboard } from './ExamResultDashboard';
 
@@ -181,10 +189,49 @@ function ExamStudioInner({ slug }: { slug: string }) {
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const isDraggingRef = useRef(false);
 
-  // Studio display preferences (font scale, paper theme, fullscreen)
+  // Studio display preferences (font scale, paper theme, passage serif/sans, fullscreen)
   const [fontScale, setFontScale] = useState<FontScale>('md');
   const [paperTheme, setPaperTheme] = useState<PaperTheme>('light');
+  const [passageFont, setPassageFont] = useState<'serif' | 'sans'>('serif');
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Wave 2B: Sound check, interactive audio sync, segment loop, passage pulse
+  const [soundChecking, setSoundChecking] = useState(false);
+  const audioBarRef = useRef<ListeningAudioBarHandle | null>(null);
+  const [currentAudioSec, setCurrentAudioSec] = useState(0);
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
+  const [loopSegmentId, setLoopSegmentId] = useState<string | null>(null);
+  const [pulsedPassageId, setPulsedPassageId] = useState<string | null>(null);
+
+  const playWebAudioSoundCheck = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    setSoundChecking(true);
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const freqs = [523.25, 659.25, 783.99, 1046.5]; // C5 - E5 - G5 - C6 harmonic chime
+      freqs.forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, now + idx * 0.14);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.14 + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.55);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.14);
+        osc.stop(now + idx * 0.14 + 0.6);
+      });
+      setTimeout(() => {
+        ctx.close().catch(() => {});
+        setSoundChecking(false);
+      }, 1350);
+    } catch {
+      setTimeout(() => setSoundChecking(false), 1000);
+    }
+  }, []);
 
   // CBT toggles
   const [showHints, setShowHints] = useState(false);
@@ -1003,9 +1050,101 @@ function ExamStudioInner({ slug }: { slug: string }) {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
+            {/* Suggested Time-Allocation Bar for 180-min full exams */}
+            {exam.summary.durationMin >= 120 && (
+              <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5 space-y-2">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-800">
+                  Phân bổ thời gian khuyến nghị ({exam.summary.durationMin} phút)
+                </div>
+                <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                  <div className="bg-indigo-600" style={{ width: '17%' }} title="Listening ~30p" />
+                  <div className="bg-sky-500" style={{ width: '14%' }} title="Use of English ~25p" />
+                  <div className="bg-emerald-500" style={{ width: '41%' }} title="Reading ~75p" />
+                  <div className="bg-amber-500" style={{ width: '28%' }} title="Writing ~50p" />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+                  <span><strong className="text-indigo-700">I. Listening</strong> ~30p</span>
+                  <span><strong className="text-sky-700">II.1 Use of English</strong> ~25p</span>
+                  <span><strong className="text-emerald-700">II.2 Reading</strong> ~75p</span>
+                  <span><strong className="text-amber-700">III. Writing</strong> ~50p</span>
+                </div>
+              </div>
+            )}
+
+            {/* Pre-Flight Sound Check + Eye-Comfort & Typography Selector */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-extrabold text-slate-800">Kiểm tra tai nghe / loa</div>
+                  <div className="text-[11px] text-slate-500">Phát âm thanh mẫu WebAudio trước khi thi</div>
+                </div>
+                <button
+                  type="button"
+                  id="pre-exam-sound-check-btn"
+                  onClick={playWebAudioSoundCheck}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                    soundChecking
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-50'
+                  }`}
+                >
+                  <Volume2 className={`h-4 w-4 ${soundChecking ? 'animate-bounce' : ''}`} />
+                  {soundChecking ? 'Đang phát...' : 'Kiểm tra loa'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t sm:border-t-0 sm:border-l border-slate-200 pt-2.5 sm:pt-0 sm:pl-3.5">
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      { id: 'light', label: 'Sáng' },
+                      { id: 'warm', label: 'Giấy ấm' },
+                      { id: 'contrast', label: 'Tối' },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setPaperTheme(t.id);
+                        if (typeof window !== 'undefined') window.localStorage.setItem('lexipeak_paper_theme', t.id);
+                      }}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                        paperTheme === t.id
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1 rounded-lg bg-white p-0.5 ring-1 ring-slate-200 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setPassageFont('serif')}
+                    className={`rounded px-2 py-0.5 font-serif-academic ${
+                      passageFont === 'serif' ? 'bg-slate-900 text-white' : 'text-slate-600'
+                    }`}
+                  >
+                    Serif
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPassageFont('sans')}
+                    className={`rounded px-2 py-0.5 ${
+                      passageFont === 'sans' ? 'bg-slate-900 text-white' : 'text-slate-600'
+                    }`}
+                  >
+                    Sans
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4">
               <div className="text-xs text-slate-500">
-                Bôi đen bất kỳ từ/cụm từ nào ở <strong>cả 2 bên màn hình</strong> để Highlight (Vàng · Hồng · Xanh lá) &amp; Ghi chú.
+                Bôi đen bất kỳ từ/cụm từ nào ở <strong>cả 2 bên màn hình</strong> để Highlight, Ghi chú &amp; <strong>+ Lưu SRS</strong>.
               </div>
               <button
                 type="button"
@@ -1068,6 +1207,63 @@ function ExamStudioInner({ slug }: { slug: string }) {
     Boolean(activePart.missingParagraphs?.length) ||
     Boolean(activePart.populationTable?.length) ||
     Boolean(submission && postSubmitScripts[activePart.id]);
+
+  const isListeningPart = Boolean(activeSection.audioUrl || activePart.listenRule || postSubmitScripts[activePart.id]);
+  const activeScriptSegments: ScriptSegment[] = submission
+    ? buildScriptSegments(activePart.id, postSubmitScripts[activePart.id], activePart.audioStartHint)
+    : [];
+
+  const handlePlaySegment = (seg: ScriptSegment) => {
+    setLoopSegmentId(null);
+    audioBarRef.current?.seekAndPlay(seg.startSec, null);
+  };
+
+  const handleToggleLoopSegment = (seg: ScriptSegment) => {
+    if (loopSegmentId === seg.id) {
+      setLoopSegmentId(null);
+      audioBarRef.current?.clearLoop();
+    } else {
+      setLoopSegmentId(seg.id);
+      audioBarRef.current?.seekAndPlay(seg.startSec, { start: seg.startSec, end: seg.endSec });
+    }
+  };
+
+  const handlePlayEvidenceForQuestion = (qNum: number) => {
+    const seg = findSegmentForQuestion(activeScriptSegments, qNum);
+    if (!seg) return;
+    setMobilePane('left');
+    document.getElementById(`script-seg-${seg.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (audioSection?.audioUrl) {
+      handlePlaySegment(seg);
+    }
+  };
+
+  const handleScrollToScriptForQuestion = (qNum: number) => {
+    const seg = findSegmentForQuestion(activeScriptSegments, qNum);
+    setMobilePane('left');
+    if (seg) {
+      document.getElementById(`script-seg-${seg.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      document.getElementById(`interactive-script-${activePart.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleJumpToPassageRef = (ref: { paragraphIndex: number | null; lineNumber: number | null; label: string | null }) => {
+    setMobilePane('left');
+    let targetId: string | null = null;
+    if (ref.lineNumber !== null) {
+      targetId = `passage-line-${activePart.id}-${ref.lineNumber}`;
+    } else if (ref.paragraphIndex !== null) {
+      targetId = `passage-para-${activePart.id}-${ref.paragraphIndex}`;
+    }
+    if (!targetId) return;
+    const el = document.getElementById(targetId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setPulsedPassageId(targetId);
+      setTimeout(() => setPulsedPassageId((cur) => (cur === targetId ? null : cur)), 2100);
+    }
+  };
 
   return (
     <div className={`flex h-screen w-full max-w-none flex-col overflow-hidden ${themeClass}`}>
@@ -1176,6 +1372,18 @@ function ExamStudioInner({ slug }: { slug: string }) {
 
           <button
             type="button"
+            id="passage-font-toggle-btn"
+            onClick={() => setPassageFont((f) => (f === 'serif' ? 'sans' : 'serif'))}
+            title="Chuyển font bài đọc (Serif / Sans)"
+            className="hidden lg:inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+          >
+            <span className={passageFont === 'serif' ? 'font-serif-academic' : ''}>
+              {passageFont === 'serif' ? 'Serif' : 'Sans'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             id="paper-theme-toggle-btn"
             onClick={cyclePaperTheme}
             title={`Nền giấy hiện tại: ${
@@ -1262,6 +1470,7 @@ function ExamStudioInner({ slug }: { slug: string }) {
           {audioSection && audioSection.audioUrl && (
             <div className="shrink-0 pl-2">
               <ListeningAudioBar
+                ref={audioBarRef}
                 audioUrl={audioSection.audioUrl}
                 fallbackDriveUrl={audioSection.fallbackDriveUrl}
                 audioDurationLabel={audioSection.audioDurationLabel}
@@ -1269,6 +1478,11 @@ function ExamStudioInner({ slug }: { slug: string }) {
                 submitted={Boolean(submission)}
                 listenRule={activePart.listenRule}
                 audioStartHint={activePart.audioStartHint}
+                chapters={audioSection.parts.length >= 4 ? AN_GIANG_AUDIO_CHAPTERS : undefined}
+                onPlaybackSync={(sec, playing) => {
+                  setCurrentAudioSec(sec);
+                  setIsAudioPlaying(playing);
+                }}
               />
             </div>
           )}
@@ -1436,22 +1650,35 @@ function ExamStudioInner({ slug }: { slug: string }) {
                         {activePart.passageTitle}
                       </h3>
                     )}
-                    <div className="space-y-3.5 leading-[1.78]">
-                      {normalizedPassage.map((item, pIdx) => (
-                        <div key={`${activePart.id}-p-${pIdx}`} className="flex items-start gap-2.5">
-                          {item.label && (
-                            <span className="mt-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-600 font-mono text-xs font-extrabold text-white shadow-2xs">
-                              {item.label}
-                            </span>
-                          )}
-                          <HighlightableText
-                            blockId={`left-${activePart.id}-p-${pIdx}`}
-                            text={item.text}
-                            as="p"
-                            className="flex-1 text-justify"
-                          />
-                        </div>
-                      ))}
+                    <div
+                      className={`space-y-4 leading-[1.82] ${
+                        passageFont === 'serif' ? 'font-serif-academic text-[1.06em]' : ''
+                      }`}
+                    >
+                      {normalizedPassage.map((item, pIdx) => {
+                        const paraId = `passage-para-${activePart.id}-${pIdx}`;
+                        return (
+                          <div
+                            key={`${activePart.id}-p-${pIdx}`}
+                            id={paraId}
+                            className={`flex items-start gap-2.5 p-1 -m-1 transition ${
+                              pulsedPassageId === paraId ? 'passage-pulse' : ''
+                            }`}
+                          >
+                            {item.label && (
+                              <span className="mt-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-600 font-mono text-xs font-extrabold text-white shadow-2xs">
+                                {item.label}
+                              </span>
+                            )}
+                            <HighlightableText
+                              blockId={`left-${activePart.id}-p-${pIdx}`}
+                              text={item.text}
+                              as="p"
+                              className="flex-1 text-justify"
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
                     {activePart.passageSource && (
                       <p className="text-right text-xs font-semibold italic text-slate-500">
@@ -1588,33 +1815,26 @@ function ExamStudioInner({ slug }: { slug: string }) {
                   </div>
                 )}
 
-                {/* Post-Submit Unlocked Full Bilingual Script */}
-                {submission && postSubmitScripts[activePart.id] && (
-                  <div className="rounded-xl border-2 border-emerald-300 bg-emerald-50/40 p-4 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-emerald-800">
-                      <FileText className="h-4 w-4" />
-                      Full Script Song Ngữ Anh – Việt
-                    </div>
-                    <div className="space-y-2.5">
-                      {postSubmitScripts[activePart.id]?.map((blk, i) => (
-                        <div
-                          key={i}
-                          className="rounded-lg border border-emerald-200 bg-white p-3 space-y-1 text-xs leading-relaxed text-slate-900"
-                        >
-                          {blk.speaker && (
-                            <div className="font-extrabold text-indigo-700">{blk.speaker}</div>
-                          )}
-                          <HighlightableText
-                            blockId={`script-en-${activePart.id}-${i}`}
-                            text={blk.en}
-                            as="p"
-                            className="font-medium text-slate-900"
-                          />
-                          <p className="border-t border-slate-100 pt-1 text-slate-600">{blk.vi}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                {/* Post-Submit Unlocked Interactive Click-to-Play Bilingual Script */}
+                {submission && activeScriptSegments.length > 0 && (
+                  <InteractiveListeningScript
+                    partId={activePart.id}
+                    segments={activeScriptSegments}
+                    currentAudioSec={currentAudioSec}
+                    isAudioPlaying={isAudioPlaying}
+                    loopSegmentId={loopSegmentId}
+                    hasRealAudio={Boolean(audioSection?.audioUrl)}
+                    onPlaySegment={handlePlaySegment}
+                    onToggleLoopSegment={handleToggleLoopSegment}
+                    onJumpToQuestionNumber={(qNum) => {
+                      const q = activePart.questions.find(
+                        (item) =>
+                          item.number === qNum ||
+                          (item.endNumber !== undefined && qNum >= item.number && qNum <= item.endNumber)
+                      );
+                      if (q) scrollToQuestion(activeSecIdx, activePartIdx, q.id);
+                    }}
+                  />
                 )}
 
                 {/* Collapsible Quick Scratchpad (balanced Left Pane on Listening & Inline-Cloze parts) */}
@@ -1751,6 +1971,11 @@ function ExamStudioInner({ slug }: { slug: string }) {
                 writingEvaluations={submission?.writingEvaluations || []}
                 modelAnswers={modelAnswers}
                 retryOnlyIds={retryOnlyIds}
+                isListeningPart={isListeningPart}
+                getEvidenceStartSec={(qNum) => findSegmentForQuestion(activeScriptSegments, qNum)?.startSec ?? null}
+                onPlayEvidence={handlePlayEvidenceForQuestion}
+                onScrollToScript={handleScrollToScriptForQuestion}
+                onJumpToPassageRef={handleJumpToPassageRef}
               />
             </HighlightablePane>
           </div>

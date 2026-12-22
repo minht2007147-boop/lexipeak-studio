@@ -14,6 +14,7 @@ import {
   X,
   Eye,
   RotateCcw,
+  Printer,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -390,7 +391,15 @@ function HistoryPageInner() {
                 </div>
               )}
 
-              <div className="flex justify-end gap-2.5 border-t border-slate-100 pt-3">
+              <div className="no-print flex flex-wrap justify-end gap-2.5 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  In / Xuất Phiếu Điểm PDF
+                </button>
                 <button
                   type="button"
                   onClick={() => setSelectedSub(null)}

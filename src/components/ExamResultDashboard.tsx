@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Target,
   Sparkles,
+  Printer,
 } from 'lucide-react';
 import { ExamContent, ExamSubmission, GradedQuestionResult } from '@/types/exam';
 
@@ -222,7 +223,25 @@ export function ExamResultDashboard({
   const isIelts = exam.summary.category === 'IELTS Academic';
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 space-y-6">
+    <div className="print-report-container mx-auto max-w-6xl px-4 py-6 sm:px-6 space-y-6">
+      {/* Official Printable PDF Score Report Header (visible on print) */}
+      <div className="print-only hidden border-b-2 border-indigo-700 pb-4 mb-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-xs font-extrabold uppercase tracking-widest text-indigo-700">
+              LEXIPEAK PRACTICE STUDIO · ACADEMIC ASSESSMENT REPORT
+            </div>
+            <h1 className="mt-1 text-2xl font-extrabold text-slate-900">
+              PHIẾU KẾT QUẢ ĐÁNH GIÁ NĂNG LỰC
+            </h1>
+          </div>
+          <div className="text-right text-xs text-slate-600">
+            <div>Thí sinh: <strong>{submission.userEmail || 'Học viên LexiPeak'}</strong></div>
+            <div>Ngày cấp: {new Date(submission.createdAt).toLocaleString('vi-VN')}</div>
+          </div>
+        </div>
+      </div>
+
       {/* Top Result Summary Card */}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="grid grid-cols-1 gap-6 p-6 lg:grid-cols-12 lg:items-center">
@@ -320,7 +339,7 @@ export function ExamResultDashboard({
             )}
 
             {/* Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <div className="no-print flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 type="button"
                 id="result-retry-wrong-btn"
@@ -349,7 +368,17 @@ export function ExamResultDashboard({
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-indigo-700"
               >
                 <BookOpen className="h-4 w-4" />
-                Xem chi tiết bài làm & Script song ngữ
+                Xem chi tiết bài làm &amp; Script song ngữ
+              </button>
+
+              <button
+                type="button"
+                id="result-print-pdf-btn"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-extrabold text-indigo-800 transition hover:bg-indigo-100"
+              >
+                <Printer className="h-4 w-4" />
+                In / Xuất Phiếu Điểm PDF
               </button>
             </div>
           </div>

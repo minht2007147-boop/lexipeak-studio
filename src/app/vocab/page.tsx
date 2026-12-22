@@ -56,11 +56,48 @@ function computeSm2(
 export default function VocabSrsPage() {
   const { user, signInWithGoogle } = useAuth();
   const [cards, setCards] = useState<VocabCard[]>(STARTER_VOCAB_CARDS);
+  const [customCards, setCustomCards] = useState<VocabCard[]>([]);
   const [progressMap, setProgressMap] = useState<Record<string, VocabProgress>>({});
   const [activeIndex, setActiveIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [filterLevel, setFilterLevel] = useState<'ALL' | 'C1' | 'C2'>('ALL');
+  const [filterLevel, setFilterLevel] = useState<'ALL' | 'C1' | 'C2' | 'CUSTOM'>('ALL');
+
+  // Load saved exam vocabulary from localStorage + Firestore API (/api/vocab/custom)
+  useEffect(() => {
+    let localList: VocabCard[] = [];
+    try {
+      const raw = window.localStorage.getItem('lexipeak_custom_vocab');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) localList = parsed;
+      }
+    } catch {}
+    setCustomCards(localList);
+
+    if (!user) return;
+    auth.currentUser
+      ?.getIdToken()
+      .then((token) =>
+        fetch('/api/vocab/custom', { headers: { Authorization: `Bearer ${token}` } })
+      )
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data.cards)) {
+          const seen = new Set<string>();
+          const merged: VocabCard[] = [];
+          for (const c of [...data.cards, ...localList]) {
+            const key = c.word.toLowerCase();
+            if (!seen.has(key)) {
+              seen.add(key);
+              merged.push(c);
+            }
+          }
+          setCustomCards(merged);
+        }
+      })
+      .catch(() => {});
+  }, [user]);
 
   useEffect(() => {
     const q = query(collection(db, 'vocab_cards'), where('isPublic', '==', true));
@@ -108,9 +145,10 @@ export default function VocabSrsPage() {
   }, [user]);
 
   const filteredCards = useMemo(() => {
+    if (filterLevel === 'CUSTOM') return customCards;
     if (filterLevel === 'ALL') return cards;
     return cards.filter((c) => c.level === filterLevel);
-  }, [cards, filterLevel]);
+  }, [cards, customCards, filterLevel]);
 
   const safeIndex = Math.min(activeIndex, Math.max(0, filteredCards.length - 1));
   const activeCard = filteredCards[safeIndex];
@@ -200,8 +238,8 @@ export default function VocabSrsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {(['ALL', 'C1', 'C2'] as const).map((lvl) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {(['ALL', 'C1', 'C2', 'CUSTOM'] as const).map((lvl) => (
             <button
               key={lvl}
               type="button"
@@ -213,11 +251,17 @@ export default function VocabSrsPage() {
               }}
               className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                 filterLevel === lvl
-                  ? 'bg-indigo-600 text-white'
+                  ? lvl === 'CUSTOM'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-indigo-600 text-white'
                   : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
               }`}
             >
-              {lvl === 'ALL' ? `Tất cả (${cards.length})` : `Chuẩn ${lvl}`}
+              {lvl === 'ALL'
+                ? `Tất cả (${cards.length})`
+                : lvl === 'CUSTOM'
+                ? `Từ đã lưu từ đề thi (${customCards.length})`
+                : `Chuẩn ${lvl}`}
             </button>
           ))}
         </div>

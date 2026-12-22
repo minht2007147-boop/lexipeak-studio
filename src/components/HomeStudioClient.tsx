@@ -6,24 +6,28 @@ import {
   Calendar as CalendarIcon,
   Clock,
   Crown,
-  Filter,
   Flame,
   Headphones,
-  Quote,
   RefreshCw,
   Search,
-  Sparkles,
   Trophy,
   ArrowRight,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Lock,
   Layers,
   Target,
   BookCheck,
   PlayCircle,
   Trash2,
+  List,
+  X,
+  RotateCcw,
+  Sparkles,
+  Check,
 } from 'lucide-react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '@/lib/firebase-client';
@@ -31,7 +35,6 @@ import { useAuth } from '@/context/AuthContext';
 import { ALL_SEED_SUMMARIES } from '@/lib/seed';
 import { clearExamDraft, ExamDraft, listAllExamDrafts } from '@/lib/exam-draft';
 import { ExamCategory, ExamSubmission, ExamSummary, VocabProgress } from '@/types/exam';
-import { ExamSvgCover } from './ExamSvgCover';
 import { ExamStartModal } from './ExamStartModal';
 
 const EXAM_COUNTDOWNS = [
@@ -39,21 +42,21 @@ const EXAM_COUNTDOWNS = [
     id: 'nec',
     label: 'HSGQG (NEC)',
     fullTitle: 'Kỳ thi Chọn Học Sinh Giỏi Quốc Gia THPT',
-    targetMonthDay: [0, 5], // Jan 5 next cycle
+    targetMonthDay: [0, 5],
     badge: 'Mục tiêu Giải Nhất / Nhì QG',
   },
   {
     id: 'chuyen10',
     label: 'Chuyên Anh 10',
     fullTitle: 'Kỳ thi Tuyển sinh Lớp 10 Chuyên Tiếng Anh',
-    targetMonthDay: [5, 6], // June 6
+    targetMonthDay: [5, 6],
     badge: 'Sở Hà Nội · TP.HCM · Các tỉnh',
   },
   {
     id: 'ielts',
     label: 'IELTS Academic',
     fullTitle: 'Đợt thi IELTS Academic Quý tiếp theo',
-    targetMonthDay: [2, 15], // March 15
+    targetMonthDay: [2, 15],
     badge: 'Mục tiêu Overall 8.0–8.5+',
   },
 ];
@@ -61,37 +64,91 @@ const EXAM_COUNTDOWNS = [
 const MOTIVATIONAL_QUOTES = [
   {
     en: 'Excellence is not an act, but a habit forged through deliberate daily practice.',
-    vi: 'Sự xuất sắc không phải hành động nhất thời, mà là thói quen trui rèn qua luyện tập có chủ đích mỗi ngày.',
-    author: 'LexiPeak Academic Motto',
+    vi: 'Sự xuất sắc là thói quen trui rèn qua luyện tập có chủ đích mỗi ngày.',
   },
   {
     en: 'Precision in language reflects precision in thought.',
     vi: 'Sự chuẩn xác trong ngôn từ phản chiếu sự sắc bén trong tư duy.',
-    author: 'NEC Writing Seminar',
   },
   {
-    en: 'Shedding temporal myopia begins when you treat every mock paper as a foundation for mastery.',
+    en: 'Treat every mock paper as a blueprint for mastery on exam day.',
     vi: 'Mỗi đề luyện chuyên sâu hôm nay là viên gạch đặt nền móng cho bản lĩnh phòng thi thực chiến.',
-    author: 'Inspired by An Giang Vòng 2 Reading',
   },
   {
-    en: 'Do not merely count the papers you finish; extract every collocation, trap, and nuance from them.',
-    vi: 'Đừng chỉ đếm số đề đã làm; hãy chắt lọc từng collocation, bẫy tư duy và sắc thái học thuật từ mỗi câu.',
-    author: 'C2 Masterclass Principle',
+    en: 'Extract every collocation, trap, and nuance from the papers you complete.',
+    vi: 'Chắt lọc từng collocation, bẫy tư duy và sắc thái học thuật từ mỗi bài thi.',
   },
 ];
 
-const CATEGORIES: ('Tất cả' | ExamCategory)[] = [
-  'Tất cả',
-  'HSGQG (NEC)',
-  'Chuyên Anh 10',
-  'IELTS Academic',
-  'Olympic 30/4',
-];
+const EXAM_CODE_MAP: Record<string, { code: string; series: string; bullets: string[] }> = {
+  'ielts-reading-texting-the-television': {
+    code: 'IELTS-R02',
+    series: 'CAMBRIDGE PASSAGE 3',
+    bullets: [
+      '7 đoạn văn A–G chuẩn học thuật',
+      'Matching Headings (i–ix) tự gạch chéo',
+      'Bảng ma trận Radio Matrix A–F',
+    ],
+  },
+  'ielts-reading-urban-microclimates': {
+    code: 'IELTS-R01',
+    series: 'ACADEMIC READING',
+    bullets: [
+      'T/F/NG dạng bảng ma trận chuẩn CBT',
+      'Điền từ giới hạn 1 từ kiểm đếm trực tiếp',
+      'Giải thích trích dẫn từng câu chi tiết',
+    ],
+  },
+  'ielts-writing-ai': {
+    code: 'IELTS-W01',
+    series: 'AI EXAMINER STUDIO',
+    bullets: [
+      'Chấm điểm AI theo 4 tiêu chí IELTS',
+      'Đếm từ thời gian thực & dàn ý học thuật',
+      'Bài mẫu Band 8.5+ đi kèm sau nộp bài',
+    ],
+  },
+  'hsgqg-nec-c2-mini': {
+    code: 'NEC-01',
+    series: 'HSGQG C2 MINI MOCK',
+    bullets: [
+      'Idioms C2 & Word Formation phân hóa',
+      'Open Cloze học thuật tốc độ 30 phút',
+      'Chấm tự động kèm phân tích bẫy chi tiết',
+    ],
+  },
+  'chuyen-anh-tphcm': {
+    code: 'CA-HCM',
+    series: 'CHUYÊN ANH 10',
+    bullets: [
+      'Use of English & Sentence Transformation',
+      'Trọng tâm ngữ pháp B2–C1 Sở TP.HCM',
+      'Màn hình chia đôi kéo dãn 2 bên mượt mà',
+    ],
+  },
+  'chuyen-anh-so-ha-noi': {
+    code: 'CA-HN',
+    series: 'CHUYÊN ANH HÀ NỘI',
+    bullets: [
+      'Tuyển chọn câu khó Hà Nội – Amsterdam',
+      'Lexico-Grammar & Critical Reading C1–C2',
+      'Đáp án giải thích chi tiết từng lựa chọn',
+    ],
+  },
+  'olympic-30-4-c2': {
+    code: 'OLY-304',
+    series: 'OLYMPIC 30/4 GOLD',
+    bullets: [
+      'Rare Idioms & Morphological Mastery',
+      'Phân loại Huy chương Vàng chuẩn C2',
+      'Lưu từ vựng khó 1 chạm sang SRS',
+    ],
+  },
+};
 
 function getNextTargetDate(month: number, day: number): Date {
   const now = new Date();
-  let year = now.getFullYear();
+  const year = now.getFullYear();
   let target = new Date(year, month, day, 7, 30, 0);
   if (target.getTime() <= now.getTime() + 86400000 * 3) {
     target = new Date(year + 1, month, day, 7, 30, 0);
@@ -99,16 +156,32 @@ function getNextTargetDate(month: number, day: number): Date {
   return target;
 }
 
+function getCardHeaderAccent(theme: ExamSummary['coverTheme']): string {
+  switch (theme) {
+    case 'cyan':
+      return 'from-sky-50 via-indigo-50/70 to-white border-sky-100';
+    case 'amber':
+      return 'from-amber-50 via-orange-50/50 to-white border-amber-100';
+    case 'emerald':
+      return 'from-emerald-50 via-teal-50/50 to-white border-emerald-100';
+    case 'rose':
+      return 'from-rose-50 via-pink-50/50 to-white border-rose-100';
+    default:
+      return 'from-indigo-50 via-slate-50 to-white border-indigo-100';
+  }
+}
+
 export function HomeStudioClient() {
-  const { user, profile, isVip, openVipModal, openAuthModal } = useAuth();
+  const { user, profile, isVip, openVipModal } = useAuth();
 
   const [exams, setExams] = useState<ExamSummary[]>(ALL_SEED_SUMMARIES);
   const [submissions, setSubmissions] = useState<ExamSubmission[]>([]);
   const [vocabProgress, setVocabProgress] = useState<VocabProgress[]>([]);
 
-  // Countdown + Quote + Calendar state
+  // Countdown + Quote + Calendar Popover
   const [selectedCountdownId, setSelectedCountdownId] = useState('nec');
   const [quoteIdx, setQuoteIdx] = useState(0);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [calendarCursor, setCalendarCursor] = useState(() => {
     const d = new Date();
     return { year: d.getFullYear(), month: d.getMonth() };
@@ -117,11 +190,13 @@ export function HomeStudioClient() {
     new Date().toISOString().slice(0, 10)
   );
 
-  // Filter state
+  // Filters, Progress Strip, TOC Drawer & Modal
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'Tất cả' | ExamCategory>('Tất cả');
   const [accessFilter, setAccessFilter] = useState<'all' | 'free' | 'vip'>('all');
   const [audioOnly, setAudioOnly] = useState(false);
+  const [progressExpanded, setProgressExpanded] = useState(false);
+  const [tocOpen, setTocOpen] = useState(false);
   const [selectedExamForModal, setSelectedExamForModal] = useState<ExamSummary | null>(null);
   const [activeDrafts, setActiveDrafts] = useState<ExamDraft[]>([]);
 
@@ -153,15 +228,13 @@ export function HomeStudioClient() {
       (err) => {
         try {
           handleFirestoreError(err, OperationType.LIST, 'exams');
-        } catch {
-          // Keep seed catalog fallback visible
-        }
+        } catch {}
       }
     );
     return () => unsub();
   }, []);
 
-  // Scoped user submissions & SRS progress listeners (only when authenticated)
+  // Scoped user submissions & SRS progress listeners
   useEffect(() => {
     if (!user) {
       setSubmissions([]);
@@ -213,7 +286,6 @@ export function HomeStudioClient() {
   const countdownDays = Math.floor(diffMs / 86400000);
   const countdownHours = Math.floor((diffMs % 86400000) / 3600000);
 
-  // Study dates set for Interactive Calendar
   const activeDatesSet = useMemo(() => {
     const s = new Set<string>(profile?.studyDates || []);
     submissions.forEach((sub) => s.add(sub.createdAt.slice(0, 10)));
@@ -221,10 +293,9 @@ export function HomeStudioClient() {
     return s;
   }, [profile?.studyDates, submissions, vocabProgress]);
 
-  // Calendar grid helper
   const calendarCells = useMemo(() => {
     const { year, month } = calendarCursor;
-    const firstDayOfWeek = (new Date(year, month, 1).getDay() + 6) % 7; // Mon=0..Sun=6
+    const firstDayOfWeek = (new Date(year, month, 1).getDay() + 6) % 7;
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const cells: { day: number | null; iso: string | null }[] = [];
     for (let i = 0; i < firstDayOfWeek; i++) cells.push({ day: null, iso: null });
@@ -236,7 +307,6 @@ export function HomeStudioClient() {
     return cells;
   }, [calendarCursor]);
 
-  // Live 5 Metrics
   const avgPercentage = useMemo(() => {
     if (submissions.length === 0) return 0;
     const sum = submissions.reduce((acc, s) => acc + (s.percentage || 0), 0);
@@ -248,31 +318,6 @@ export function HomeStudioClient() {
     [vocabProgress]
   );
 
-  // 4-Category breakdown
-  const categoryBreakdown = useMemo(() => {
-    const cats: ExamCategory[] = [
-      'HSGQG (NEC)',
-      'Chuyên Anh 10',
-      'IELTS Academic',
-      'Olympic 30/4',
-    ];
-    return cats.map((cat) => {
-      const catExams = exams.filter((e) => e.category === cat);
-      const completedSlugs = new Set(
-        submissions.filter((s) => s.category === cat).map((s) => s.examSlug)
-      );
-      const total = Math.max(1, catExams.length);
-      const done = completedSlugs.size;
-      return {
-        category: cat,
-        done,
-        total: catExams.length,
-        pct: Math.min(100, Math.round((done / total) * 100)),
-      };
-    });
-  }, [exams, submissions]);
-
-  // Filtered exams
   const filteredExams = useMemo(() => {
     return exams.filter((exam) => {
       if (selectedCategory !== 'Tất cả' && exam.category !== selectedCategory) return false;
@@ -280,7 +325,8 @@ export function HomeStudioClient() {
       if (audioOnly && !exam.hasAudio) return false;
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
-        const hay = `${exam.title} ${exam.subtitle} ${exam.provinceOrSource} ${exam.tags.join(' ')}`.toLowerCase();
+        const codeInfo = EXAM_CODE_MAP[exam.slug];
+        const hay = `${exam.title} ${exam.subtitle} ${exam.provinceOrSource} ${exam.tags.join(' ')} ${codeInfo?.code || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -289,6 +335,9 @@ export function HomeStudioClient() {
 
   const featuredExam = filteredExams.find((e) => e.featured);
   const regularExams = filteredExams.filter((e) => !e.featured);
+  const ieltsExams = regularExams.filter((e) => e.category === 'IELTS Academic');
+  const necAndChuyenExams = regularExams.filter((e) => e.category !== 'IELTS Academic');
+
   const quote = MOTIVATIONAL_QUOTES[quoteIdx];
   const submissionsOnSelectedDay = submissions.filter(
     (s) => s.createdAt.slice(0, 10) === selectedDayIso
@@ -302,680 +351,748 @@ export function HomeStudioClient() {
     return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
   };
 
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
-      {/* 0. Auto-Save Resume Banner for Unfinished Drafts */}
-      {activeDrafts.length > 0 && (
-        <section
-          id="homepage-resume-banner"
-          className="rounded-2xl border-2 border-indigo-200 bg-gradient-to-r from-indigo-50 via-white to-emerald-50/60 p-4 sm:p-5 shadow-xs space-y-3"
-        >
-          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-indigo-700">
-            <PlayCircle className="h-4 w-4 text-indigo-600" />
-            Tiếp tục bài thi đang làm dở ({activeDrafts.length})
+  const scrollToSection = (id: string) => {
+    setTocOpen(false);
+    const el = document.getElementById(id);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const renderExamBookCard = (exam: ExamSummary) => {
+    const completed = submissions.some((s) => s.examSlug === exam.slug);
+    const locked = exam.access === 'vip' && !isVip;
+    const meta = EXAM_CODE_MAP[exam.slug] || {
+      code: exam.slug.slice(0, 8).toUpperCase(),
+      series: exam.category.toUpperCase(),
+      bullets: exam.tags.slice(0, 3),
+    };
+    const isHot = exam.slug === 'ielts-reading-texting-the-television' || exam.slug === 'chuyen-anh-so-ha-noi';
+
+    return (
+      <article
+        key={exam.slug}
+        className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-lg"
+      >
+        <div>
+          {/* Minimalist Book-Cover Header Graphic */}
+          <div className={`relative border-b bg-gradient-to-br p-4 ${getCardHeaderAccent(exam.coverTheme)}`}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {isHot && (
+                  <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-2xs">
+                    HOT
+                  </span>
+                )}
+                {exam.access === 'free' ? (
+                  <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                    MIỄN PHÍ
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                    <Crown className="h-2.5 w-2.5" />
+                    VIP
+                  </span>
+                )}
+              </div>
+              <span className="font-mono text-[10px] font-bold tracking-wider text-slate-500">
+                {exam.level}
+              </span>
+            </div>
+
+            <div className="mt-3">
+              <div className="text-[10px] font-extrabold uppercase tracking-widest text-indigo-600">
+                {meta.series}
+              </div>
+              <div className="mt-0.5 font-mono text-2xl font-extrabold tracking-tight text-slate-900">
+                {meta.code}
+              </div>
+            </div>
           </div>
-          <div className="space-y-2.5">
-            {activeDrafts.slice(0, 3).map((draft) => (
-              <div
-                key={draft.slug}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-indigo-100 bg-white px-4 py-3 sm:flex-row sm:items-center shadow-2xs"
+
+          {/* Scannable Card Body */}
+          <div className="p-4 sm:p-5 space-y-3">
+            <h3 className="text-[15px] font-extrabold leading-snug text-slate-900 group-hover:text-indigo-700 line-clamp-2">
+              {exam.title}
+            </h3>
+
+            <ul className="space-y-1.5 text-xs text-slate-600">
+              {meta.bullets.map((b, idx) => (
+                <li key={idx} className="flex items-start gap-2">
+                  <span className="mt-1 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+                    <Check className="h-2.5 w-2.5" />
+                  </span>
+                  <span className="leading-snug">{b}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-semibold text-slate-500">
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5 text-slate-400" />
+                {exam.durationMin} phút
+              </span>
+              <span>·</span>
+              <span>{exam.questionCount} câu</span>
+              <span>·</span>
+              <span>Split-Screen CBT</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Completion Status Pill + Bottom Action Pill */}
+        <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3">
+          {completed ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+              <CheckCircle2 className="h-3 w-3" />
+              Đã hoàn thành
+            </span>
+          ) : (
+            <span className="text-[11px] font-semibold text-slate-400">
+              Chưa hoàn thành
+            </span>
+          )}
+
+          <button
+            type="button"
+            id={`exam-card-cta-${exam.slug}`}
+            onClick={() => setSelectedExamForModal(exam)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+              locked
+                ? 'bg-amber-100 text-amber-900 hover:bg-amber-200'
+                : completed
+                ? 'bg-slate-900 text-white hover:bg-indigo-600'
+                : 'bg-indigo-600 text-white hover:bg-indigo-700'
+            }`}
+          >
+            {locked ? (
+              <>
+                <Lock className="h-3 w-3" />
+                Mở khóa VIP
+              </>
+            ) : completed ? (
+              <>
+                Thử lại
+                <RotateCcw className="h-3 w-3" />
+              </>
+            ) : (
+              <>
+                Kiểm tra
+                <ArrowRight className="h-3.5 w-3.5" />
+              </>
+            )}
+          </button>
+        </div>
+      </article>
+    );
+  };
+
+  return (
+    <div className="relative">
+      {/* Floating Left-Edge Quick TOC Drawer (Mục lục) */}
+      <div className="fixed left-0 top-1/2 z-40 -translate-y-1/2 hidden xl:block no-print">
+        {!tocOpen ? (
+          <button
+            type="button"
+            id="floating-toc-btn"
+            onClick={() => setTocOpen(true)}
+            title="Mở Mục lục nhanh"
+            className="flex flex-col items-center gap-1.5 rounded-r-xl border border-l-0 border-slate-200 bg-white px-2.5 py-3 text-slate-700 shadow-md transition hover:bg-indigo-50 hover:text-indigo-700"
+          >
+            <List className="h-4 w-4 text-indigo-600" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider [writing-mode:vertical-rl]">
+              Mục lục
+            </span>
+          </button>
+        ) : (
+          <div
+            id="floating-toc-drawer"
+            className="ml-2 w-56 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl ring-1 ring-black/5 space-y-2"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
+                <List className="h-3.5 w-3.5 text-indigo-600" />
+                Mục lục nhanh
+              </span>
+              <button
+                type="button"
+                onClick={() => setTocOpen(false)}
+                className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
-                <div className="min-w-0 space-y-1">
-                  <div className="truncate text-sm font-extrabold text-slate-900">
-                    {draft.title}
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+              <button
+                type="button"
+                onClick={() => scrollToSection('sec-featured')}
+                className="rounded-lg px-2.5 py-1.5 text-left hover:bg-indigo-50 hover:text-indigo-700"
+              >
+                1. Đề Nổi Bật (An Giang V2)
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollToSection('sec-ielts')}
+                className="rounded-lg px-2.5 py-1.5 text-left hover:bg-indigo-50 hover:text-indigo-700"
+              >
+                2. IELTS Academic Reading
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollToSection('sec-nec')}
+                className="rounded-lg px-2.5 py-1.5 text-left hover:bg-indigo-50 hover:text-indigo-700"
+              >
+                3. HSGQG (NEC) &amp; Chuyên Anh
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccessFilter('free');
+                  scrollToSection('sec-free');
+                }}
+                className="rounded-lg px-2.5 py-1.5 text-left hover:bg-emerald-50 hover:text-emerald-700"
+              >
+                4. Đề Miễn Phí (Luyện ngay)
+              </button>
+              <Link
+                href="/vocab"
+                className="rounded-lg px-2.5 py-1.5 text-left hover:bg-indigo-50 hover:text-indigo-700"
+              >
+                5. Kho Từ Vựng SRS C1–C2 →
+              </Link>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 1. SIGNATURE SUBTLE GRAPH-PAPER GRID HERO HEADER */}
+      <section className="hero-grid-paper border-b border-slate-200/80">
+        <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
+            {/* Left Editorial Title + Quote */}
+            <div className="lg:col-span-7 space-y-3">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+                <span>Trang chủ</span>
+                <span>›</span>
+                <span className="font-bold text-indigo-700">Kho Đề Luyện Thi</span>
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-extrabold tracking-tight text-slate-900 leading-[1.2]">
+                KHO ĐỀ LUYỆN THI{' '}
+                <span className="text-indigo-600">CHUẨN PHÒNG MÁY</span>
+              </h1>
+
+              <p className="max-w-2xl text-sm leading-relaxed text-slate-600">
+                Trải nghiệm phòng thi 2 bên kéo dãn chuẩn CD-IELTS &amp; HSGQG (NEC): Audio gốc streaming mượt mà, Script song ngữ bấm-là-nghe, Highlight &amp; Ghi chú tự do, và chấm điểm tự động kèm giải thích chi tiết.
+              </p>
+
+              {/* Inline Refreshable Academic Quote */}
+              <div className="flex items-center gap-2 pt-1 text-xs text-slate-500">
+                <span className="italic text-slate-700 font-medium">“{quote.en}”</span>
+                <span className="hidden sm:inline text-slate-400">— {quote.vi}</span>
+                <button
+                  type="button"
+                  onClick={() => setQuoteIdx((i) => (i + 1) % MOTIVATIONAL_QUOTES.length)}
+                  title="Đổi câu truyền cảm hứng"
+                  className="shrink-0 rounded-md p-1 text-slate-400 hover:bg-white hover:text-indigo-600"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Right Floating White Countdown & Target Card + Calendar Popover Toggle */}
+            <div className="relative lg:col-span-5">
+              <div className="rounded-2xl border border-indigo-200/80 bg-white p-4 sm:p-5 shadow-md shadow-indigo-950/5 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1" role="tablist" aria-label="Chọn kỳ thi đếm ngược">
+                    {EXAM_COUNTDOWNS.map((item) => {
+                      const active = item.id === selectedCountdownId;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          id={`countdown-tab-${item.id}`}
+                          onClick={() => setSelectedCountdownId(item.id)}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                            active
+                              ? 'bg-indigo-600 text-white shadow-2xs'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono font-bold text-indigo-700">
-                      Đã làm: {draft.answeredCount}/{draft.totalCount || '?'} câu
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-mono font-bold text-amber-800">
-                      <Clock className="h-3 w-3" />
-                      Còn lại: {formatDraftTime(draft.remainingSec)}
-                    </span>
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                      {draft.examMode === 'real' ? 'Thi Thật' : 'Luyện Tập'}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
+
                   <button
                     type="button"
-                    id={`clear-draft-btn-${draft.slug}`}
-                    onClick={() => {
-                      clearExamDraft(draft.slug);
-                      setActiveDrafts((prev) => prev.filter((d) => d.slug !== draft.slug));
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                    id="toggle-study-calendar-btn"
+                    onClick={() => setCalendarOpen((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                      calendarOpen
+                        ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                    }`}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Xóa nháp
+                    <CalendarIcon className="h-3.5 w-3.5 text-indigo-600" />
+                    Lịch học
                   </button>
-                  <Link
-                    href={`/exam/${draft.slug}`}
-                    id={`resume-draft-btn-${draft.slug}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-2xs hover:bg-indigo-700"
-                  >
-                    Làm tiếp ngay
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
                 </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
-      {/* 1. Multi-Exam Countdown Banner + Motivational Quote + Interactive Monthly Study Calendar */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-8 flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-2xs">
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Chọn kỳ thi đếm ngược">
-                {EXAM_COUNTDOWNS.map((item) => {
-                  const active = item.id === selectedCountdownId;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      id={`countdown-tab-${item.id}`}
-                      onClick={() => setSelectedCountdownId(item.id)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                        active
-                          ? 'bg-indigo-600 text-white shadow-2xs'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-                {activeCountdown.badge}
-              </span>
-            </div>
-
-            <div className="mt-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-              <div>
-                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
-                  {activeCountdown.fullTitle}
-                </h1>
-                <p className="mt-1 text-sm text-slate-600">
-                  Phòng thi mô phỏng CBT màn hình kéo dãn 2 bên · Chế độ Thi Thật 180 phút & AI Writing Examiner.
-                </p>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2.5">
-                <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-2.5 text-center">
-                  <div className="font-mono text-2xl font-extrabold text-indigo-700">
-                    {countdownDays}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-slate-900 truncate">
+                      {activeCountdown.fullTitle}
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-semibold text-indigo-600">
+                      {activeCountdown.badge}
+                    </div>
                   </div>
-                  <div className="text-[11px] font-semibold text-slate-600">Ngày còn lại</div>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-center">
-                  <div className="font-mono text-2xl font-extrabold text-slate-800">
-                    {String(countdownHours).padStart(2, '0')}h
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="rounded-xl bg-indigo-50 px-3 py-1.5 text-center ring-1 ring-indigo-100">
+                      <div className="font-mono text-xl font-extrabold text-indigo-700 leading-none">
+                        {countdownDays}
+                      </div>
+                      <div className="mt-0.5 text-[9px] font-bold uppercase text-indigo-600">Ngày</div>
+                    </div>
+                    <div className="rounded-xl bg-amber-50 px-2.5 py-1.5 text-center ring-1 ring-amber-200/70">
+                      <div className="font-mono text-xl font-extrabold text-amber-700 leading-none">
+                        {String(countdownHours).padStart(2, '0')}
+                      </div>
+                      <div className="mt-0.5 text-[9px] font-bold uppercase text-amber-700">Giờ</div>
+                    </div>
                   </div>
-                  <div className="text-[11px] font-semibold text-slate-500">Giờ</div>
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* Refreshable Motivational Quote */}
-          <div className="mt-5 flex items-start justify-between gap-3 rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-3.5">
-            <div className="flex items-start gap-2.5">
-              <Quote className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
-              <div>
-                <p className="text-xs font-semibold italic text-slate-800">“{quote.en}”</p>
-                <p className="mt-0.5 text-xs text-slate-600">{quote.vi}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              id="refresh-quote-btn"
-              onClick={() => setQuoteIdx((i) => (i + 1) % MOTIVATIONAL_QUOTES.length)}
-              title="Đổi câu truyền cảm hứng"
-              className="shrink-0 rounded-lg border border-slate-200 bg-white p-2 text-slate-500 transition hover:border-indigo-300 hover:text-indigo-600"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Interactive Monthly Study Calendar */}
-        <div className="lg:col-span-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <CalendarIcon className="h-4 w-4 text-indigo-600" />
-              <span className="text-sm font-bold text-slate-900">
-                Lịch học Tháng {calendarCursor.month + 1}/{calendarCursor.year}
-              </span>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                id="cal-prev-month"
-                onClick={() =>
-                  setCalendarCursor((c) =>
-                    c.month === 0 ? { year: c.year - 1, month: 11 } : { year: c.year, month: c.month - 1 }
-                  )
-                }
-                className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
-                aria-label="Tháng trước"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                id="cal-next-month"
-                onClick={() =>
-                  setCalendarCursor((c) =>
-                    c.month === 11 ? { year: c.year + 1, month: 0 } : { year: c.year, month: c.month + 1 }
-                  )
-                }
-                className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
-                aria-label="Tháng sau"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-3 grid grid-cols-7 text-center text-[11px] font-semibold text-slate-400">
-            {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d) => (
-              <div key={d} className="py-1">
-                {d}
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-1 grid grid-cols-7 gap-1 text-center text-xs">
-            {calendarCells.map((cell, idx) => {
-              if (!cell.day || !cell.iso) {
-                return <div key={`empty-${idx}`} className="h-7" />;
-              }
-              const studied = activeDatesSet.has(cell.iso);
-              const isSelected = cell.iso === selectedDayIso;
-              const isToday = cell.iso === new Date().toISOString().slice(0, 10);
-
-              return (
-                <button
-                  key={cell.iso}
-                  type="button"
-                  onClick={() => setSelectedDayIso(cell.iso!)}
-                  className={`relative flex h-7 w-full items-center justify-center rounded-lg font-semibold transition ${
-                    isSelected
-                      ? 'bg-indigo-600 text-white'
-                      : studied
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : isToday
-                      ? 'bg-slate-100 text-indigo-700 ring-1 ring-indigo-300'
-                      : 'text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  {cell.day}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-600">
-            <span>
-              Ngày <strong className="text-slate-800">{selectedDayIso}</strong>:{' '}
-              {submissionsOnSelectedDay.length > 0
-                ? `${submissionsOnSelectedDay.length} bài đã nộp`
-                : activeDatesSet.has(selectedDayIso)
-                ? 'Đã ghi nhận phiên học'
-                : 'Chưa có bài nộp'}
-            </span>
-            <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              {activeDatesSet.size} ngày tích cực
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Live 5-Metric Progress Bar + 4-Category Progress Breakdown */}
-      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <div className="rounded-xl border border-slate-100 bg-[#F8FAFC] p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-              <BookCheck className="h-4 w-4 text-indigo-600" />
-              Đề đã hoàn thành
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-slate-900">
-              {submissions.length} <span className="text-xs font-normal text-slate-500">lượt thi</span>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-100 bg-[#F8FAFC] p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-              <Trophy className="h-4 w-4 text-amber-500" />
-              Hiệu suất trung bình
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-slate-900">
-              {avgPercentage}%
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-100 bg-[#F8FAFC] p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-              <Flame className="h-4 w-4 text-rose-500" />
-              Ngày học tích lũy
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-slate-900">
-              {activeDatesSet.size} <span className="text-xs font-normal text-slate-500">ngày</span>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-100 bg-[#F8FAFC] p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-              <Sparkles className="h-4 w-4 text-emerald-600" />
-              Từ vựng SRS C1–C2
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-slate-900">
-              {masteredVocabCount}/12 <span className="text-xs font-normal text-slate-500">thẻ</span>
-            </div>
-          </div>
-
-          <div className="col-span-2 sm:col-span-1 rounded-xl border border-slate-100 bg-[#F8FAFC] p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-              <Target className="h-4 w-4 text-indigo-600" />
-              Hạng tài khoản
-            </div>
-            <div className="mt-1 flex items-center justify-between">
-              <span className="text-sm font-extrabold uppercase text-indigo-700">
-                {profile?.plan ? `Gói ${profile.plan}` : 'Khách / Free'}
-              </span>
-              {!user ? (
-                <button
-                  type="button"
-                  onClick={openAuthModal}
-                  className="text-xs font-semibold text-indigo-600 hover:underline"
-                >
-                  Lưu tiến độ
-                </button>
-              ) : !isVip ? (
-                <button
-                  type="button"
-                  onClick={() => openVipModal('pro', 'vietqr')}
-                  className="text-xs font-semibold text-amber-600 hover:underline"
-                >
-                  Nâng cấp
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-
-        {/* 4-Category Progress Breakdown */}
-        <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
-          {categoryBreakdown.map((item) => (
-            <div key={item.category} className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-700">{item.category}</span>
-                <span className="font-mono font-semibold text-slate-500">
-                  {item.done}/{item.total} đề ({item.pct}%)
-                </span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+              {/* Compact Monthly Study Calendar Popover */}
+              {calendarOpen && (
                 <div
-                  className="h-full rounded-full bg-indigo-600 transition-all duration-300"
-                  style={{ width: `${Math.max(item.done > 0 ? 12 : 4, item.pct)}%` }}
-                />
-              </div>
+                  id="study-calendar-popover"
+                  className="absolute right-0 top-full z-30 mt-2 w-full sm:w-80 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl ring-1 ring-black/5 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-slate-900">
+                      Lịch học Tháng {calendarCursor.month + 1}/{calendarCursor.year}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCalendarCursor((c) =>
+                            c.month === 0 ? { year: c.year - 1, month: 11 } : { ...c, month: c.month - 1 }
+                          )
+                        }
+                        className="rounded p-1 text-slate-500 hover:bg-slate-100"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCalendarCursor((c) =>
+                            c.month === 11 ? { year: c.year + 1, month: 0 } : { ...c, month: c.month + 1 }
+                          )
+                        }
+                        className="rounded p-1 text-slate-500 hover:bg-slate-100"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400">
+                    {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d) => (
+                      <div key={d}>{d}</div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
+                    {calendarCells.map((cell, idx) => {
+                      if (!cell.day || !cell.iso) return <div key={`empty-${idx}`} />;
+                      const hasStudy = activeDatesSet.has(cell.iso);
+                      const selected = cell.iso === selectedDayIso;
+                      return (
+                        <button
+                          key={cell.iso}
+                          type="button"
+                          onClick={() => setSelectedDayIso(cell.iso!)}
+                          className={`flex h-7 items-center justify-center rounded-lg font-semibold transition ${
+                            selected
+                              ? 'bg-indigo-600 text-white'
+                              : hasStudy
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {cell.day}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+                    Ngày {selectedDayIso}:{' '}
+                    <strong className="text-slate-800">
+                      {submissionsOnSelectedDay.length} bài nộp
+                    </strong>
+                  </div>
+                </div>
+              )}
             </div>
-          ))}
+          </div>
         </div>
       </section>
 
-      {/* 3. Sticky Filter Sidebar + 2-Column Exam Catalog */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Sticky Filter Sidebar */}
-        <aside className="lg:col-span-3 lg:sticky lg:top-20 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <Filter className="h-4 w-4 text-indigo-600" />
-              Bộ lọc Kho đề thi
+      {/* MAIN CONTENT CONTAINER */}
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-7">
+        {/* 2. AUTO-SAVE RESUME BANNER */}
+        {activeDrafts.length > 0 && (
+          <section
+            id="homepage-resume-banner"
+            className="rounded-2xl border-2 border-indigo-200 bg-gradient-to-r from-indigo-50 via-white to-emerald-50/60 p-4 shadow-xs space-y-2.5"
+          >
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-indigo-700">
+              <PlayCircle className="h-4 w-4 text-indigo-600" />
+              Tiếp tục bài thi đang làm dở ({activeDrafts.length})
             </div>
-            {(selectedCategory !== 'Tất cả' || accessFilter !== 'all' || audioOnly || searchTerm) && (
-              <button
-                type="button"
-                id="reset-catalog-filters"
-                onClick={() => {
-                  setSelectedCategory('Tất cả');
-                  setAccessFilter('all');
-                  setAudioOnly(false);
-                  setSearchTerm('');
-                }}
-                className="text-xs font-semibold text-indigo-600 hover:underline"
-              >
-                Đặt lại
-              </button>
-            )}
-          </div>
+            <div className="space-y-2">
+              {activeDrafts.slice(0, 3).map((draft) => (
+                <div
+                  key={draft.slug}
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-indigo-100 bg-white px-4 py-3 sm:flex-row sm:items-center shadow-2xs"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="truncate text-sm font-extrabold text-slate-900">
+                      {draft.title}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                      <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono font-bold text-indigo-700">
+                        Đã làm: {draft.answeredCount}/{draft.totalCount || '?'} câu
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-mono font-bold text-amber-800">
+                        <Clock className="h-3 w-3" />
+                        Còn lại: {formatDraftTime(draft.remainingSec)}
+                      </span>
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                        {draft.examMode === 'real' ? 'Thi Thật' : 'Luyện Tập'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      id={`clear-draft-btn-${draft.slug}`}
+                      onClick={() => {
+                        clearExamDraft(draft.slug);
+                        setActiveDrafts((prev) => prev.filter((d) => d.slug !== draft.slug));
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Xóa nháp
+                    </button>
+                    <Link
+                      href={`/exam/${draft.slug}`}
+                      id={`resume-draft-btn-${draft.slug}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-2xs hover:bg-indigo-700"
+                    >
+                      Làm tiếp ngay
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
-          <div>
-            <label htmlFor="catalog-search-input" className="mb-1.5 block text-xs font-semibold text-slate-600">
-              Tìm theo tỉnh, chủ đề, kỹ năng
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+        {/* 3. COMPACT FILTER & COLLAPSIBLE 5-METRIC PROGRESS STRIP */}
+        <section id="sec-free" className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            {/* Search Input */}
+            <div className="relative flex-1 max-w-md">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
-                id="catalog-search-input"
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="VD: An Giang, NEC, IELTS..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-9 pr-3 text-xs font-medium text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                placeholder="Tìm kiếm đề thi, mã đề (IELTS-R02, An Giang, NEC)..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-9 pr-3 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
               />
             </div>
-          </div>
 
-          <div>
-            <div className="mb-2 text-xs font-semibold text-slate-600">Nhóm kỳ thi</div>
-            <div className="space-y-1">
-              {CATEGORIES.map((cat) => {
-                const count =
-                  cat === 'Tất cả' ? exams.length : exams.filter((e) => e.category === cat).length;
-                const active = selectedCategory === cat;
-                return (
+            {/* Segmented Access Pills + Audio Toggle + Progress Toggle */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-bold">
+                {(
+                  [
+                    { id: 'all', label: 'Tất cả' },
+                    { id: 'free', label: 'Miễn Phí' },
+                    { id: 'vip', label: 'Cao Cấp VIP' },
+                  ] as const
+                ).map((item) => (
                   <button
-                    key={cat}
+                    key={item.id}
                     type="button"
-                    onClick={() => setSelectedCategory(cat)}
-                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition ${
-                      active
-                        ? 'bg-indigo-600 text-white'
-                        : 'text-slate-700 hover:bg-slate-100'
+                    onClick={() => setAccessFilter(item.id)}
+                    className={`rounded-lg px-3 py-1.5 transition ${
+                      accessFilter === item.id
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    <span>{cat}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] ${
-                        active ? 'bg-indigo-500 text-white' : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {count}
-                    </span>
+                    {item.label}
                   </button>
-                );
-              })}
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAudioOnly((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                  audioOnly
+                    ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Headphones className="h-3.5 w-3.5" />
+                Có Audio
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setProgressExpanded((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              >
+                <Trophy className="h-3.5 w-3.5 text-amber-500" />
+                Tiến độ ({submissions.length})
+                {progressExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
             </div>
           </div>
 
-          <div>
-            <div className="mb-2 text-xs font-semibold text-slate-600">Quyền truy cập</div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { id: 'all', label: 'Tất cả' },
-                { id: 'free', label: 'Miễn phí' },
-                { id: 'vip', label: 'VIP' },
-              ].map((opt) => (
+          {/* Category Quick Tabs */}
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+            {(['Tất cả', 'HSGQG (NEC)', 'IELTS Academic', 'Chuyên Anh 10', 'Olympic 30/4'] as const).map(
+              (cat) => (
                 <button
-                  key={opt.id}
+                  key={cat}
                   type="button"
-                  onClick={() => setAccessFilter(opt.id as 'all' | 'free' | 'vip')}
-                  className={`rounded-lg py-1.5 text-xs font-semibold transition ${
-                    accessFilter === opt.id
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                    selectedCategory === cat
                       ? 'bg-slate-900 text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  {opt.label}
+                  {cat}
                 </button>
-              ))}
-            </div>
+              )
+            )}
+            <span className="ml-auto text-[11px] font-semibold text-slate-400">
+              Hiển thị {filteredExams.length}/{exams.length} đề thi
+            </span>
           </div>
 
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-            <span className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-              <Headphones className="h-4 w-4 text-indigo-600" />
-              Có Audio + Script song ngữ
-            </span>
-            <input
-              type="checkbox"
-              checked={audioOnly}
-              onChange={(e) => setAudioOnly(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-            />
-          </label>
-
-          {/* Mini VIP Promo Card inside Sidebar */}
-          {!isVip && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
-                <Crown className="h-4 w-4 text-amber-600" />
-                Gói VIP Đội Tuyển & IELTS
+          {/* Collapsible 5-Metric Progress Bar */}
+          {progressExpanded && (
+            <div className="grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-3 sm:grid-cols-5">
+              <div className="rounded-xl bg-slate-50 p-3">
+                <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                  <BookCheck className="h-3.5 w-3.5 text-indigo-600" /> Đã nộp
+                </div>
+                <div className="mt-1 font-mono text-lg font-extrabold text-slate-900">
+                  {submissions.length}
+                </div>
               </div>
-              <p className="text-[11px] leading-relaxed text-amber-800">
-                Mở khóa trọn bộ Đề Chọn ĐTQG An Giang 2026–2027 Vòng 2 (105 câu + Audio + Script song ngữ) chỉ từ 59.000đ.
-              </p>
-              <Link
-                href="/pricing"
-                className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-amber-500 py-2 text-xs font-bold text-white transition hover:bg-amber-600"
-              >
-                Xem 4 gói VIP & VietQR
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              <div className="rounded-xl bg-slate-50 p-3">
+                <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                  <Target className="h-3.5 w-3.5 text-emerald-600" /> Độ chính xác
+                </div>
+                <div className="mt-1 font-mono text-lg font-extrabold text-emerald-700">
+                  {avgPercentage}%
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-3">
+                <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                  <Flame className="h-3.5 w-3.5 text-amber-500" /> Ngày học
+                </div>
+                <div className="mt-1 font-mono text-lg font-extrabold text-amber-700">
+                  {activeDatesSet.size}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-3">
+                <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-600" /> Từ SRS thuộc
+                </div>
+                <div className="mt-1 font-mono text-lg font-extrabold text-indigo-700">
+                  {masteredVocabCount}/12
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-3">
+                <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                  <Layers className="h-3.5 w-3.5 text-slate-600" /> Tổng kho đề
+                </div>
+                <div className="mt-1 font-mono text-lg font-extrabold text-slate-900">
+                  {exams.length}
+                </div>
+              </div>
             </div>
           )}
-        </aside>
+        </section>
 
-        {/* Main Catalog Area */}
-        <div className="lg:col-span-9 space-y-5">
-          {/* Pinned FEATURED FULL EXAM #1 Card */}
-          {featuredExam && (
-            <article className="overflow-hidden rounded-2xl border-2 border-amber-300 bg-white shadow-sm transition hover:shadow-md">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/80 bg-amber-50/90 px-5 py-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-white">
+        {/* 4. SECTION 1: FEATURED FLAGSHIP EXAM #1 (AN GIANG 2026-2027 VÒNG 2) */}
+        {featuredExam && (
+          <section id="sec-featured" className="scroll-mt-24 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm sm:text-base font-extrabold uppercase tracking-wide text-slate-900">
+                <span className="h-5 w-1.5 rounded-full bg-amber-500" />
+                Đề Nổi Bật · Chọn ĐTQG (NEC)
+              </h2>
+              <span className="text-xs font-semibold text-amber-700">Full 180 Phút · Audio 29:33</span>
+            </div>
+
+            <article className="overflow-hidden rounded-2xl border-2 border-amber-300/90 bg-white shadow-sm transition hover:shadow-md">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/80 bg-gradient-to-r from-amber-50 via-amber-50/60 to-white px-5 py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-rose-500 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                    HOT
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
                     <Crown className="h-3 w-3" />
-                    VIP · Đề Đinh Ghim Đầu Bảng
+                    VIP · FULL 4 KỸ NĂNG
                   </span>
                   <span className="text-xs font-bold text-amber-900">
-                    {featuredExam.provinceOrSource} · Full Exam 180 Phút
+                    {featuredExam.provinceOrSource}
                   </span>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
-                  <Layers className="h-3.5 w-3.5" />4 Phần thi · 105 Câu + 2 Bài Viết
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-800">
+                  <Layers className="h-3.5 w-3.5" />
+                  105 Câu + 2 Bài Viết · 18.0đ
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-12">
-                <div className="md:col-span-8 p-5 sm:p-6 flex flex-col justify-between">
-                  <div>
-                    <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
+              <div className="grid grid-cols-1 lg:grid-cols-12">
+                <div className="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-between space-y-4">
+                  <div className="space-y-3">
+                    <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug">
                       {featuredExam.title}
-                    </h2>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                      {featuredExam.subtitle}
-                    </p>
-                    <div className="mt-3.5 flex flex-wrap gap-1.5">
-                      {featuredExam.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700"
-                        >
-                          {t}
+                    </h3>
+                    <ul className="space-y-1.5 text-xs sm:text-[13px] text-slate-600">
+                      <li className="flex items-center gap-2">
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                          <Check className="h-2.5 w-2.5" />
                         </span>
-                      ))}
-                    </div>
+                        Luyện đề thi thật 180 phút — tăng tốc bứt phá đội tuyển
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                          <Check className="h-2.5 w-2.5" />
+                        </span>
+                        Giao diện chuẩn phòng thi CBT kéo dãn 2 bên &amp; tự lưu nháp
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                          <Check className="h-2.5 w-2.5" />
+                        </span>
+                        Audio 29:33 streaming mượt mà + Script song ngữ bấm-là-nghe
+                      </li>
+                    </ul>
                   </div>
 
-                  <div className="mt-5 flex flex-wrap items-center gap-3">
-                    {isVip ? (
-                      <Link
-                        href={`/exam/${featuredExam.slug}`}
-                        id={`open-featured-exam-${featuredExam.slug}`}
-                        className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-indigo-700"
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <Link
+                      href={`/exam/${featuredExam.slug}`}
+                      id={`open-featured-exam-${featuredExam.slug}`}
+                      className="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-6 py-2.5 text-sm font-extrabold text-white shadow-xs transition hover:bg-indigo-700"
+                    >
+                      Kiểm tra ngay
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                    {!isVip && (
+                      <button
+                        type="button"
+                        onClick={() => openVipModal('elite', 'vietqr')}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
                       >
-                        Vào Phòng Thi 180 Phút
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    ) : (
-                      <>
-                        <Link
-                          href={`/exam/${featuredExam.slug}`}
-                          id={`preview-featured-exam-${featuredExam.slug}`}
-                          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-indigo-700"
-                        >
-                          Xem cấu trúc đề & Mở khóa VIP
-                          <ArrowRight className="h-4 w-4" />
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => openVipModal('elite', 'vietqr')}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
-                        >
-                          <Crown className="h-3.5 w-3.5 text-amber-600" />
-                          Mở khóa bằng VietQR / PIN
-                        </button>
-                      </>
+                        <Crown className="h-3.5 w-3.5 text-amber-600" />
+                        Mở khóa VietQR / PIN
+                      </button>
                     )}
                   </div>
                 </div>
 
-                <div className="md:col-span-4 border-t md:border-l md:border-t-0 border-slate-100 bg-[#FAFBFD] p-5 flex flex-col justify-center space-y-2.5 text-xs">
-                  <div className="font-bold uppercase tracking-wider text-slate-400">
-                    Cấu trúc chuẩn Hướng dẫn chấm
+                <div className="lg:col-span-5 border-t lg:border-l lg:border-t-0 border-slate-100 bg-[#FAFBFD] p-5 flex flex-col justify-center space-y-2 text-xs">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Cấu trúc điểm chính thức (18.0đ)
                   </div>
-                  <div className="flex items-center justify-between rounded-lg bg-white p-2.5 ring-1 ring-slate-200/70">
-                    <span className="font-semibold text-slate-700">I. Listening (Audio 29:33)</span>
-                    <span className="font-mono font-bold text-indigo-700">Q1–35 · 5.0đ</span>
+                  <div className="flex items-center justify-between rounded-xl bg-white px-3.5 py-2.5 ring-1 ring-slate-200/70">
+                    <span className="font-bold text-slate-700">I. Listening (Audio 29:33)</span>
+                    <span className="font-mono font-extrabold text-indigo-700">5.0đ</span>
                   </div>
-                  <div className="flex items-center justify-between rounded-lg bg-white p-2.5 ring-1 ring-slate-200/70">
-                    <span className="font-semibold text-slate-700">II.1 Language in Use</span>
-                    <span className="font-mono font-bold text-indigo-700">Q36–55 · 3.0đ</span>
+                  <div className="flex items-center justify-between rounded-xl bg-white px-3.5 py-2.5 ring-1 ring-slate-200/70">
+                    <span className="font-bold text-slate-700">II.1 Language in Use</span>
+                    <span className="font-mono font-extrabold text-indigo-700">3.0đ</span>
                   </div>
-                  <div className="flex items-center justify-between rounded-lg bg-white p-2.5 ring-1 ring-slate-200/70">
-                    <span className="font-semibold text-slate-700">II.2 Reading Comp.</span>
-                    <span className="font-mono font-bold text-indigo-700">Q56–105 · 5.0đ</span>
+                  <div className="flex items-center justify-between rounded-xl bg-white px-3.5 py-2.5 ring-1 ring-slate-200/70">
+                    <span className="font-bold text-slate-700">II.2 Reading Comprehension</span>
+                    <span className="font-mono font-extrabold text-indigo-700">5.0đ</span>
                   </div>
-                  <div className="flex items-center justify-between rounded-lg bg-white p-2.5 ring-1 ring-slate-200/70">
-                    <span className="font-semibold text-slate-700">III. Writing (Table + Essay)</span>
-                    <span className="font-mono font-bold text-indigo-700">2 Bài · 5.0đ</span>
+                  <div className="flex items-center justify-between rounded-xl bg-white px-3.5 py-2.5 ring-1 ring-slate-200/70">
+                    <span className="font-bold text-slate-700">III. Writing (Table + Essay)</span>
+                    <span className="font-mono font-extrabold text-indigo-700">5.0đ</span>
                   </div>
                 </div>
               </div>
             </article>
-          )}
+          </section>
+        )}
 
-          {/* 2-Column Regular Exam Grid */}
-          {regularExams.length === 0 && !featuredExam ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
-              <p className="text-sm font-semibold text-slate-700">
-                Không tìm thấy đề thi nào khớp bộ lọc hiện tại.
-              </p>
+        {/* 5. SECTION 2: IELTS ACADEMIC READING & WRITING (3-Column Book-Cover Grid) */}
+        {ieltsExams.length > 0 && (
+          <section id="sec-ielts" className="scroll-mt-24 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm sm:text-base font-extrabold uppercase tracking-wide text-slate-900">
+                <span className="h-5 w-1.5 rounded-full bg-indigo-600" />
+                IELTS Academic Reading &amp; Writing
+              </h2>
+              <span className="text-xs font-semibold text-slate-500">
+                {ieltsExams.length} đề luyện chuẩn phòng máy
+              </span>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {regularExams.map((exam) => {
-                const completed = submissions.some((s) => s.examSlug === exam.slug);
-                const locked = exam.access === 'vip' && !isVip;
-
-                return (
-                  <article
-                    key={exam.slug}
-                    className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
-                  >
-                    <div>
-                      <ExamSvgCover
-                        theme={exam.coverTheme}
-                        category={exam.category}
-                        level={exam.level}
-                        durationMin={exam.durationMin}
-                        hasAudio={exam.hasAudio}
-                      />
-
-                      <div className="p-5">
-                        <div className="flex items-center justify-between gap-2">
-                          {exam.access === 'free' ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
-                              Miễn phí
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-300">
-                              <Crown className="h-3 w-3 text-amber-600" />
-                              VIP
-                            </span>
-                          )}
-
-                          <div className="flex items-center gap-2 text-xs text-slate-500">
-                            {completed && (
-                              <span className="inline-flex items-center gap-1 font-semibold text-emerald-600">
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                Đã làm
-                              </span>
-                            )}
-                            <span className="inline-flex items-center gap-1 font-medium">
-                              <Clock className="h-3.5 w-3.5" />
-                              {exam.questionCount} câu
-                            </span>
-                          </div>
-                        </div>
-
-                        <h3 className="mt-2.5 text-base font-bold text-slate-900 group-hover:text-indigo-700">
-                          {exam.title}
-                        </h3>
-                        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600">
-                          {exam.subtitle}
-                        </p>
-
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {exam.tags.slice(0, 3).map((tag) => (
-                            <span
-                              key={tag}
-                              className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-5 py-3">
-                      <span className="text-xs font-medium text-slate-500">
-                        {exam.provinceOrSource}
-                      </span>
-                      <button
-                        type="button"
-                        id={`exam-card-cta-${exam.slug}`}
-                        onClick={() => setSelectedExamForModal(exam)}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-                          locked
-                            ? 'bg-amber-100 text-amber-900 hover:bg-amber-200'
-                            : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                        }`}
-                      >
-                        {locked ? (
-                          <>
-                            <Lock className="h-3.5 w-3.5" />
-                            Mở khóa VIP
-                          </>
-                        ) : completed ? (
-                          <>
-                            Chi tiết / Làm lại
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </>
-                        ) : (
-                          <>
-                            Bắt đầu làm bài
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {ieltsExams.map(renderExamBookCard)}
             </div>
-          )}
-        </div>
-      </section>
+          </section>
+        )}
+
+        {/* 6. SECTION 3: HSGQG (NEC), CHUYÊN ANH 10 & OLYMPIC 30/4 */}
+        {necAndChuyenExams.length > 0 && (
+          <section id="sec-nec" className="scroll-mt-24 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm sm:text-base font-extrabold uppercase tracking-wide text-slate-900">
+                <span className="h-5 w-1.5 rounded-full bg-emerald-600" />
+                Chuyên Anh 10 · HSGQG (NEC) &amp; Olympic 30/4
+              </h2>
+              <span className="text-xs font-semibold text-slate-500">
+                {necAndChuyenExams.length} đề chuyên sâu B2–C2
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+              {necAndChuyenExams.map(renderExamBookCard)}
+            </div>
+          </section>
+        )}
+
+        {filteredExams.length === 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+            <p className="text-sm font-bold text-slate-700">
+              Không tìm thấy đề thi nào khớp bộ lọc hiện tại.
+            </p>
+          </div>
+        )}
+      </div>
 
       <ExamStartModal
         exam={selectedExamForModal}

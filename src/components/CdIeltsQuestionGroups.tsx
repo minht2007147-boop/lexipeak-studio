@@ -23,6 +23,7 @@ import {
 } from '@/lib/question-groups';
 import { ExamQuestion, GradedQuestionResult, WritingEvaluation } from '@/types/exam';
 import { HighlightableText } from './HighlightableText';
+import { AcademicExplanationCard } from './AcademicExplanationCard';
 
 interface SharedRenderProps {
   answers: Record<string, unknown>;
@@ -37,6 +38,11 @@ interface SharedRenderProps {
   writingEvaluations: WritingEvaluation[];
   modelAnswers: Record<string, string | undefined>;
   retryOnlyIds?: Set<string> | null;
+  isListeningPart?: boolean;
+  getEvidenceStartSec?: (qNum: number) => number | null;
+  onPlayEvidence?: (qNum: number) => void;
+  onScrollToScript?: (qNum: number) => void;
+  onJumpToPassageRef?: (ref: { paragraphIndex: number | null; lineNumber: number | null; label: string | null }) => void;
 }
 
 function ResultBadge({ res }: { res: GradedQuestionResult }) {
@@ -446,22 +452,24 @@ function InlineClozeView({ group, props }: { group: InlineClozeGroup; props: Sha
         </div>
       )}
 
-      {/* Post-submit compact explanation list */}
+      {/* Post-submit structured explanation cards */}
       {submitted && gradedResults && (
-        <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/60 text-xs">
+        <div className="space-y-2.5 pt-2">
           {group.questions.map((q) => {
             const res = gradedResults[q.id];
             if (!res) return null;
             return (
-              <div key={q.id} className="flex flex-col gap-1 px-3.5 py-2.5 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-extrabold text-slate-900">Câu {q.number}</span>
-                    <ResultBadge res={res} />
-                    <span className="font-mono font-bold text-indigo-700">Đáp án: {res.correctDisplay}</span>
-                  </div>
-                  {res.explanationVi && <p className="text-slate-600">{res.explanationVi}</p>}
-                </div>
+              <div key={q.id}>
+                <div className="text-xs font-extrabold text-slate-700">Câu {q.number}</div>
+                <AcademicExplanationCard
+                  res={res}
+                  questionNumber={q.number}
+                  isListeningPart={props.isListeningPart}
+                  evidenceStartSec={props.getEvidenceStartSec?.(q.number)}
+                  onPlayEvidence={props.onPlayEvidence}
+                  onScrollToScript={props.onScrollToScript}
+                  onJumpToPassageRef={props.onJumpToPassageRef}
+                />
               </div>
             );
           })}
@@ -644,15 +652,15 @@ function RadioMatrixView({ group, props }: { group: RadioMatrixGroup; props: Sha
                     <tr className="bg-slate-50/70">
                       <td colSpan={group.optionLabels.length + 1} className="px-3.5 py-2 text-xs">
                         {res ? (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <ResultBadge res={res} />
-                            <span className="font-mono font-bold text-indigo-800">
-                              Đáp án: {res.correctDisplay}
-                            </span>
-                            {res.explanationVi && (
-                              <span className="text-slate-600">— {res.explanationVi}</span>
-                            )}
-                          </div>
+                          <AcademicExplanationCard
+                            res={res}
+                            questionNumber={q.number}
+                            isListeningPart={props.isListeningPart}
+                            evidenceStartSec={props.getEvidenceStartSec?.(q.number)}
+                            onPlayEvidence={props.onPlayEvidence}
+                            onScrollToScript={props.onScrollToScript}
+                            onJumpToPassageRef={props.onJumpToPassageRef}
+                          />
                         ) : (
                           <span className="text-amber-800">
                             <strong>Gợi ý:</strong> {q.hintVi}
@@ -1277,16 +1285,19 @@ function StandardQuestionListView({
 
             {/* Post-submit Feedback */}
             {res && (
-              <div className="mt-3 space-y-2.5 pl-2 sm:pl-9 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <ResultBadge res={res} />
-                  <span className="rounded bg-indigo-50 px-2 py-0.5 font-mono font-bold text-indigo-800">
-                    Đáp án chuẩn: {res.correctDisplay}
-                  </span>
-                </div>
+              <div className="mt-3 space-y-2.5 pl-1 sm:pl-9">
+                <AcademicExplanationCard
+                  res={res}
+                  questionNumber={q.number}
+                  isListeningPart={props.isListeningPart}
+                  evidenceStartSec={props.getEvidenceStartSec?.(q.number)}
+                  onPlayEvidence={props.onPlayEvidence}
+                  onScrollToScript={props.onScrollToScript}
+                  onJumpToPassageRef={props.onJumpToPassageRef}
+                />
 
                 {writingEval && writingEval.criteria.length > 0 && (
-                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5">
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-extrabold text-indigo-700">
                         AI Examiner 4 Tiêu Chí
@@ -1311,15 +1322,8 @@ function StandardQuestionListView({
                   </div>
                 )}
 
-                {res.explanationVi && (
-                  <p className="leading-relaxed text-slate-600">
-                    <strong className="text-slate-900">Giải thích: </strong>
-                    {res.explanationVi}
-                  </p>
-                )}
-
                 {modelAnswers[q.id] && (
-                  <details className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5">
+                  <details className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5 text-xs">
                     <summary className="cursor-pointer font-bold text-emerald-800">
                       Xem bài mẫu C2 / Band 8.5+
                     </summary>

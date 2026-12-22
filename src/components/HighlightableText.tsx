@@ -1,7 +1,9 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Highlighter, StickyNote, Trash2, X } from 'lucide-react';
+import { Highlighter, StickyNote, Trash2, X, BookmarkPlus, CheckCircle2 } from 'lucide-react';
+import { auth } from '@/lib/firebase-client';
+import { VocabCard } from '@/types/exam';
 
 export type HighlightColor = 'yellow' | 'pink' | 'mint';
 
@@ -160,9 +162,13 @@ function getBlockPlainSlice(blockEl: HTMLElement, start: number, end: number): s
 
 export function HighlightProvider({
   examSlug,
+  examTitle = 'Đề luyện LexiPeak',
+  allowSrsSave = true,
   children,
 }: {
   examSlug: string;
+  examTitle?: string;
+  allowSrsSave?: boolean;
   children: React.ReactNode;
 }) {
   const storageKey = `lexipeak_highlights_${examSlug}`;
@@ -170,6 +176,15 @@ export function HighlightProvider({
   const [selPopover, setSelPopover] = useState<SelectionPopoverState | null>(null);
   const [markPopover, setMarkPopover] = useState<ActiveMarkPopoverState | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+  const [srsComposer, setSrsComposer] = useState<{
+    word: string;
+    context: string;
+    meaningVi: string;
+    x: number;
+    y: number;
+    saving: boolean;
+  } | null>(null);
+  const [srsSavedToast, setSrsSavedToast] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -343,16 +358,71 @@ export function HighlightProvider({
     ]
   );
 
-  const selPos = selPopover ? clampPopoverPosition(selPopover.x, selPopover.y, 240) : null;
+  const handleSaveCustomSrs = async () => {
+    if (!srsComposer || !srsComposer.word.trim()) return;
+    setSrsComposer((prev) => (prev ? { ...prev, saving: true } : null));
+    const localCard: VocabCard = {
+      cardId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      word: srsComposer.word.trim(),
+      phonetic: '',
+      partOfSpeech: srsComposer.word.trim().includes(' ') ? 'phrase' : 'vocab',
+      level: 'C2',
+      access: 'free',
+      isPublic: false,
+      meaningVi: srsComposer.meaningVi.trim() || 'Từ vựng lưu từ đề thi',
+      definitionEn: `Saved from ${examTitle}`,
+      exampleEn: srsComposer.context || srsComposer.word.trim(),
+      exampleVi: srsComposer.meaningVi.trim() || '',
+      collocations: [],
+      synonyms: [],
+      topic: examTitle,
+    };
+
+    try {
+      const existingRaw = window.localStorage.getItem('lexipeak_custom_vocab');
+      const existing: VocabCard[] = existingRaw ? JSON.parse(existingRaw) : [];
+      window.localStorage.setItem(
+        'lexipeak_custom_vocab',
+        JSON.stringify([localCard, ...existing.filter((c) => c.word.toLowerCase() !== localCard.word.toLowerCase())].slice(0, 150))
+      );
+    } catch {}
+
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (token) {
+        await fetch('/api/vocab/custom', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            word: localCard.word,
+            meaningVi: localCard.meaningVi,
+            exampleEn: localCard.exampleEn,
+            examTitle,
+          }),
+        });
+      }
+    } catch {}
+
+    const savedWord = localCard.word;
+    setSrsComposer(null);
+    setSrsSavedToast(`Đã lưu “${savedWord}” vào Kho Từ Vựng SRS`);
+    setTimeout(() => setSrsSavedToast(null), 3500);
+  };
+
+  const selPos = selPopover ? clampPopoverPosition(selPopover.x, selPopover.y, allowSrsSave ? 320 : 240) : null;
   const markPos = markPopover
     ? clampPopoverPosition(markPopover.x, markPopover.y, markPopover.editingNote ? 276 : 248)
     : null;
+  const srsPos = srsComposer ? clampPopoverPosition(srsComposer.x, srsComposer.y, 296) : null;
 
   return (
     <HighlightContext.Provider value={ctxValue}>
       {children}
 
-      {/* Floating Selection Popover: [Highlight (3 colors) | Note] */}
+      {/* Floating Selection Popover: [Highlight (3 colors) | Note | + Lưu SRS] */}
       {selPopover && selPos && (
         <div
           ref={popoverRef}
@@ -362,7 +432,6 @@ export function HighlightProvider({
         >
           <span className="inline-flex items-center gap-1 pr-1 text-[11px] font-bold text-slate-600">
             <Highlighter className="h-3.5 w-3.5 text-indigo-600" />
-            Highlight
           </span>
           <div className="flex items-center gap-1 border-r border-slate-200 pr-2">
             {COLOR_OPTIONS.map((c) => (
@@ -393,6 +462,108 @@ export function HighlightProvider({
             <StickyNote className="h-3.5 w-3.5" />
             Note
           </button>
+          {allowSrsSave && (
+            <button
+              type="button"
+              id="hl-save-srs-open-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const phrase = selPopover.ranges.map((r) => r.text).join(' ').trim();
+                setSrsComposer({
+                  word: phrase.slice(0, 80),
+                  context: phrase,
+                  meaningVi: '',
+                  x: selPopover.x,
+                  y: selPopover.y,
+                  saving: false,
+                });
+                setSelPopover(null);
+                window.getSelection()?.removeAllRanges();
+              }}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-extrabold text-emerald-800 hover:bg-emerald-100"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5 text-emerald-600" />
+              + Lưu SRS
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Inline + Lưu SRS Quick Composer Card */}
+      {srsComposer && srsPos && (
+        <div
+          ref={popoverRef}
+          data-hl-ignore="true"
+          style={{ left: srsPos.left, top: srsPos.top }}
+          className="fixed z-50 w-72 rounded-xl border border-emerald-200 bg-white p-3 shadow-2xl ring-1 ring-black/5 space-y-2"
+        >
+          <div className="flex items-center justify-between text-xs font-extrabold text-emerald-800">
+            <span className="inline-flex items-center gap-1.5">
+              <BookmarkPlus className="h-3.5 w-3.5 text-emerald-600" />
+              Lưu vào Từ Vựng SRS
+            </span>
+            <button
+              type="button"
+              onClick={() => setSrsComposer(null)}
+              className="text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <input
+            type="text"
+            id="srs-word-input"
+            value={srsComposer.word}
+            onChange={(e) => setSrsComposer((prev) => (prev ? { ...prev, word: e.target.value } : null))}
+            placeholder="Từ / cụm từ tiếng Anh"
+            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
+          />
+          <input
+            type="text"
+            id="srs-meaning-input"
+            autoFocus
+            value={srsComposer.meaningVi}
+            onChange={(e) =>
+              setSrsComposer((prev) => (prev ? { ...prev, meaningVi: e.target.value } : null))
+            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleSaveCustomSrs();
+              }
+            }}
+            placeholder="Nghĩa tiếng Việt / ghi chú nhanh..."
+            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none"
+          />
+          <div className="flex justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSrsComposer(null)}
+              className="rounded-md px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              id="srs-confirm-save-btn"
+              disabled={srsComposer.saving}
+              onClick={handleSaveCustomSrs}
+              className="rounded-md bg-emerald-600 px-3 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {srsComposer.saving ? 'Đang lưu...' : 'Lưu SRS'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {srsSavedToast && (
+        <div
+          id="srs-saved-toast"
+          role="status"
+          className="fixed bottom-14 right-4 z-50 flex items-center gap-2 rounded-xl border border-emerald-200 bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xl"
+        >
+          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+          <span>{srsSavedToast}</span>
         </div>
       )}
 
