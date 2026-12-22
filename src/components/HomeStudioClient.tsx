@@ -28,6 +28,7 @@ import {
   RotateCcw,
   Sparkles,
   Check,
+  Eye,
 } from 'lucide-react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '@/lib/firebase-client';
@@ -80,68 +81,123 @@ const MOTIVATIONAL_QUOTES = [
   },
 ];
 
-const EXAM_CODE_MAP: Record<string, { code: string; series: string; bullets: string[] }> = {
+const EXAM_CODE_MAP: Record<
+  string,
+  {
+    code: string;
+    series: string;
+    difficultyDots: number;
+    practiceCount: string;
+    bullets: string[];
+    blueprint: string[];
+  }
+> = {
   'ielts-reading-texting-the-television': {
     code: 'IELTS-R02',
     series: 'CAMBRIDGE PASSAGE 3',
+    difficultyDots: 4,
+    practiceCount: '2,180+ lượt luyện',
     bullets: [
       '7 đoạn văn A–G chuẩn học thuật',
       'Matching Headings (i–ix) tự gạch chéo',
       'Bảng ma trận Radio Matrix A–F',
     ],
+    blueprint: [
+      'Q28–32: Matching Headings (i–ix) · 5 câu',
+      'Q33–35: Multiple Choice 2 cột · 3 câu',
+      'Q36–40: Matching Companies (A–F) · 5 câu',
+    ],
   },
   'ielts-reading-urban-microclimates': {
     code: 'IELTS-R01',
     series: 'ACADEMIC READING',
+    difficultyDots: 4,
+    practiceCount: '1,840+ lượt luyện',
     bullets: [
       'T/F/NG dạng bảng ma trận chuẩn CBT',
       'Điền từ giới hạn 1 từ kiểm đếm trực tiếp',
       'Giải thích trích dẫn từng câu chi tiết',
     ],
+    blueprint: [
+      'Q1–4: True / False / Not Given · 4 câu',
+      'Q5–6: Academic Multiple Choice · 2 câu',
+      'Q7–8: 1-Word Summary Completion · 2 câu',
+    ],
   },
   'ielts-writing-ai': {
     code: 'IELTS-W01',
     series: 'AI EXAMINER STUDIO',
+    difficultyDots: 4,
+    practiceCount: '1,560+ lượt luyện',
     bullets: [
       'Chấm điểm AI theo 4 tiêu chí IELTS',
       'Đếm từ thời gian thực & dàn ý học thuật',
       'Bài mẫu Band 8.5+ đi kèm sau nộp bài',
     ],
+    blueprint: [
+      'Task 1: Academic Data Synthesis (150+ words)',
+      'Task 2: Argumentative Essay (250+ words)',
+      'Chấm AI 4 tiêu chí: TA/TR · CC · LR · GRA',
+    ],
   },
   'hsgqg-nec-c2-mini': {
     code: 'NEC-01',
     series: 'HSGQG C2 MINI MOCK',
+    difficultyDots: 5,
+    practiceCount: '1,420+ lượt luyện',
     bullets: [
       'Idioms C2 & Word Formation phân hóa',
       'Open Cloze học thuật tốc độ 30 phút',
       'Chấm tự động kèm phân tích bẫy chi tiết',
     ],
+    blueprint: [
+      'Q1–5: C2 Lexico-Grammar & Idioms · 5 câu',
+      'Q6–10: Word Formation & Open Cloze · 5 câu',
+    ],
   },
   'chuyen-anh-tphcm': {
     code: 'CA-HCM',
     series: 'CHUYÊN ANH 10',
+    difficultyDots: 3,
+    practiceCount: '1,910+ lượt luyện',
     bullets: [
       'Use of English & Sentence Transformation',
       'Trọng tâm ngữ pháp B2–C1 Sở TP.HCM',
       'Màn hình chia đôi kéo dãn 2 bên mượt mà',
     ],
+    blueprint: [
+      'Q1–4: Use of English & Collocations · 4 câu',
+      'Q5–8: Word Form & Sentence Rewrite · 4 câu',
+    ],
   },
   'chuyen-anh-so-ha-noi': {
     code: 'CA-HN',
     series: 'CHUYÊN ANH HÀ NỘI',
+    difficultyDots: 4,
+    practiceCount: '1,630+ lượt luyện',
     bullets: [
       'Tuyển chọn câu khó Hà Nội – Amsterdam',
       'Lexico-Grammar & Critical Reading C1–C2',
       'Đáp án giải thích chi tiết từng lựa chọn',
     ],
+    blueprint: [
+      'Q1–4: Advanced Grammar & Nuance · 4 câu',
+      'Q5–8: Critical Reading & Cloze · 4 câu',
+    ],
   },
   'olympic-30-4-c2': {
     code: 'OLY-304',
     series: 'OLYMPIC 30/4 GOLD',
+    difficultyDots: 5,
+    practiceCount: '1,290+ lượt luyện',
     bullets: [
       'Rare Idioms & Morphological Mastery',
       'Phân loại Huy chương Vàng chuẩn C2',
       'Lưu từ vựng khó 1 chạm sang SRS',
+    ],
+    blueprint: [
+      'Q1–4: Rare C2 Idioms & Phrasal Verbs · 4 câu',
+      'Q5–8: Classical Morphology & Cloze · 4 câu',
     ],
   },
 };
@@ -198,11 +254,31 @@ export function HomeStudioClient() {
   const [progressExpanded, setProgressExpanded] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
   const [selectedExamForModal, setSelectedExamForModal] = useState<ExamSummary | null>(null);
+  const [previewExam, setPreviewExam] = useState<ExamSummary | null>(null);
   const [activeDrafts, setActiveDrafts] = useState<ExamDraft[]>([]);
+  const [heroSpot, setHeroSpot] = useState<{ x: number; y: number; active: boolean }>({
+    x: 50,
+    y: 40,
+    active: false,
+  });
 
   useEffect(() => {
     setActiveDrafts(listAllExamDrafts());
   }, []);
+
+  const handleHeroMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+    if (
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        window.matchMedia('(pointer: coarse)').matches)
+    ) {
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    setHeroSpot({ x, y, active: true });
+  };
 
   // Seed catalog once via API and subscribe to public /exams collection
   useEffect(() => {
@@ -357,24 +433,28 @@ export function HomeStudioClient() {
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const renderExamBookCard = (exam: ExamSummary) => {
+  const renderExamBookCard = (exam: ExamSummary, idx: number) => {
     const completed = submissions.some((s) => s.examSlug === exam.slug);
     const locked = exam.access === 'vip' && !isVip;
     const meta = EXAM_CODE_MAP[exam.slug] || {
       code: exam.slug.slice(0, 8).toUpperCase(),
       series: exam.category.toUpperCase(),
+      difficultyDots: 4,
+      practiceCount: '980+ lượt luyện',
       bullets: exam.tags.slice(0, 3),
+      blueprint: [`${exam.questionCount} câu hỏi · ${exam.durationMin} phút`],
     };
     const isHot = exam.slug === 'ielts-reading-texting-the-television' || exam.slug === 'chuyen-anh-so-ha-noi';
 
     return (
       <article
-        key={exam.slug}
-        className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-lg"
+        key={`${exam.slug}-${selectedCategory}-${accessFilter}-${audioOnly}`}
+        style={{ animationDelay: `${Math.min(idx * 55, 280)}ms` }}
+        className="book-card stagger-fade-up group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs hover:border-indigo-300"
       >
         <div>
           {/* Minimalist Book-Cover Header Graphic */}
-          <div className={`relative border-b bg-gradient-to-br p-4 ${getCardHeaderAccent(exam.coverTheme)}`}>
+          <div className={`relative border-b bg-gradient-to-br p-4 pl-5 ${getCardHeaderAccent(exam.coverTheme)}`}>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 {isHot && (
@@ -393,30 +473,56 @@ export function HomeStudioClient() {
                   </span>
                 )}
               </div>
-              <span className="font-mono text-[10px] font-bold tracking-wider text-slate-500">
-                {exam.level}
-              </span>
+
+              {/* Difficulty meter dots + Level */}
+              <div className="flex items-center gap-1.5" title={`Độ khó ${meta.difficultyDots}/5 · ${exam.level}`}>
+                <span className="flex items-center gap-0.5" aria-hidden="true">
+                  {[1, 2, 3, 4, 5].map((dot) => (
+                    <span
+                      key={dot}
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        dot <= meta.difficultyDots ? 'bg-indigo-600' : 'bg-slate-300/80'
+                      }`}
+                    />
+                  ))}
+                </span>
+                <span className="font-mono text-[10px] font-bold tracking-wider text-slate-600">
+                  {exam.level}
+                </span>
+              </div>
             </div>
 
-            <div className="mt-3">
-              <div className="text-[10px] font-extrabold uppercase tracking-widest text-indigo-600">
-                {meta.series}
+            <div className="mt-3 flex items-end justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-extrabold uppercase tracking-widest text-indigo-600">
+                  {meta.series}
+                </div>
+                <div className="mt-0.5 inline-block rounded-md bg-white/80 px-2 py-0.5 font-mono text-xl font-extrabold tracking-tight text-slate-900 shadow-2xs ring-1 ring-slate-200/80">
+                  {meta.code}
+                </div>
               </div>
-              <div className="mt-0.5 font-mono text-2xl font-extrabold tracking-tight text-slate-900">
-                {meta.code}
-              </div>
+              <button
+                type="button"
+                id={`quick-preview-${exam.slug}`}
+                onClick={() => setPreviewExam(exam)}
+                title="Xem nhanh cấu trúc đề thi"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200/90 bg-white/90 px-2 py-1 text-[10px] font-bold text-slate-600 shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+              >
+                <Eye className="h-3 w-3" />
+                Xem nhanh
+              </button>
             </div>
           </div>
 
           {/* Scannable Card Body */}
-          <div className="p-4 sm:p-5 space-y-3">
+          <div className="p-4 pl-5 sm:p-5 space-y-3">
             <h3 className="text-[15px] font-extrabold leading-snug text-slate-900 group-hover:text-indigo-700 line-clamp-2">
               {exam.title}
             </h3>
 
             <ul className="space-y-1.5 text-xs text-slate-600">
-              {meta.bullets.map((b, idx) => (
-                <li key={idx} className="flex items-start gap-2">
+              {meta.bullets.map((b, bIdx) => (
+                <li key={bIdx} className="flex items-start gap-2">
                   <span className="mt-1 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
                     <Check className="h-2.5 w-2.5" />
                   </span>
@@ -425,21 +531,24 @@ export function HomeStudioClient() {
               ))}
             </ul>
 
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-semibold text-slate-500">
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5 text-slate-400" />
-                {exam.durationMin} phút
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] font-semibold text-slate-500">
+              <div className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5 text-slate-400" />
+                  {exam.durationMin}p
+                </span>
+                <span>·</span>
+                <span>{exam.questionCount} câu</span>
+              </div>
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                {meta.practiceCount}
               </span>
-              <span>·</span>
-              <span>{exam.questionCount} câu</span>
-              <span>·</span>
-              <span>Split-Screen CBT</span>
             </div>
           </div>
         </div>
 
         {/* Completion Status Pill + Bottom Action Pill */}
-        <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-4 pl-5 py-3">
           {completed ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
               <CheckCircle2 className="h-3 w-3" />
@@ -471,12 +580,12 @@ export function HomeStudioClient() {
             ) : completed ? (
               <>
                 Thử lại
-                <RotateCcw className="h-3 w-3" />
+                <RotateCcw className="h-3 w-3 transition-transform group-hover:-rotate-45" />
               </>
             ) : (
               <>
                 Kiểm tra
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </>
             )}
           </button>
@@ -564,8 +673,21 @@ export function HomeStudioClient() {
       </div>
 
       {/* 1. SIGNATURE SUBTLE GRAPH-PAPER GRID HERO HEADER */}
-      <section className="hero-grid-paper border-b border-slate-200/80">
-        <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
+      <section
+        onMouseMove={handleHeroMouseMove}
+        onMouseLeave={() => setHeroSpot((s) => ({ ...s, active: false }))}
+        className="hero-grid-paper relative overflow-hidden border-b border-slate-200/80"
+      >
+        {/* Cursor-following soft indigo/amber radial spotlight glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+          style={{
+            opacity: heroSpot.active ? 1 : 0,
+            background: `radial-gradient(560px circle at ${heroSpot.x}% ${heroSpot.y}%, rgba(79, 70, 229, 0.11), rgba(245, 158, 11, 0.06) 45%, transparent 72%)`,
+          }}
+        />
+        <div className="relative z-10 mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
             {/* Left Editorial Title + Quote */}
             <div className="lg:col-span-7 space-y-3">
@@ -601,7 +723,7 @@ export function HomeStudioClient() {
 
             {/* Right Floating White Countdown & Target Card + Calendar Popover Toggle */}
             <div className="relative lg:col-span-5">
-              <div className="rounded-2xl border border-indigo-200/80 bg-white p-4 sm:p-5 shadow-md shadow-indigo-950/5 space-y-3.5">
+              <div className="rounded-2xl border border-indigo-200/80 bg-white/95 backdrop-blur-xs p-4 sm:p-5 shadow-lg shadow-indigo-950/5 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1" role="tablist" aria-label="Chọn kỳ thi đếm ngược">
                     {EXAM_COUNTDOWNS.map((item) => {
@@ -662,6 +784,25 @@ export function HomeStudioClient() {
                       <div className="mt-0.5 text-[9px] font-bold uppercase text-amber-700">Giờ</div>
                     </div>
                   </div>
+                </div>
+
+                {/* Live Interactive Studio Preview Strip */}
+                <div
+                  id="hero-studio-preview-strip"
+                  className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5 text-[10px] font-bold"
+                >
+                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-indigo-700 ring-1 ring-indigo-100">
+                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 animate-pulse" />
+                    Audio Script Bấm-Là-Nghe
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-amber-800 ring-1 ring-amber-200/70">
+                    <Sparkles className="h-2.5 w-2.5 text-amber-600" />
+                    Highlight + Lưu SRS
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800 ring-1 ring-emerald-200/70">
+                    <Layers className="h-2.5 w-2.5 text-emerald-600" />
+                    Kéo Dãn 2 Bên
+                  </span>
                 </div>
               </div>
 
@@ -953,8 +1094,8 @@ export function HomeStudioClient() {
               <span className="text-xs font-semibold text-amber-700">Full 180 Phút · Audio 29:33</span>
             </div>
 
-            <article className="overflow-hidden rounded-2xl border-2 border-amber-300/90 bg-white shadow-sm transition hover:shadow-md">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/80 bg-gradient-to-r from-amber-50 via-amber-50/60 to-white px-5 py-2.5">
+            <article className="book-card group overflow-hidden rounded-2xl border-2 border-amber-300/90 bg-white shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/80 bg-gradient-to-r from-amber-50 via-amber-50/60 to-white px-5 pl-6 py-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-rose-500 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
                     HOT
@@ -963,18 +1104,26 @@ export function HomeStudioClient() {
                     <Crown className="h-3 w-3" />
                     VIP · FULL 4 KỸ NĂNG
                   </span>
+                  <span className="rounded-md bg-white/80 px-2 py-0.5 font-mono text-[11px] font-extrabold text-amber-900 ring-1 ring-amber-200">
+                    AG-V2 · 2026–2027
+                  </span>
                   <span className="text-xs font-bold text-amber-900">
                     {featuredExam.provinceOrSource}
                   </span>
                 </div>
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-800">
-                  <Layers className="h-3.5 w-3.5" />
-                  105 Câu + 2 Bài Viết · 18.0đ
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">
+                    3,450+ lượt luyện
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-800">
+                    <Layers className="h-3.5 w-3.5" />
+                    105 Câu + 2 Bài Viết · 18.0đ
+                  </span>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-12">
-                <div className="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-between space-y-4">
+                <div className="lg:col-span-7 p-5 pl-6 sm:p-6 sm:pl-7 flex flex-col justify-between space-y-4">
                   <div className="space-y-3">
                     <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug">
                       {featuredExam.title}
@@ -1008,7 +1157,7 @@ export function HomeStudioClient() {
                       className="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-6 py-2.5 text-sm font-extrabold text-white shadow-xs transition hover:bg-indigo-700"
                     >
                       Kiểm tra ngay
-                      <ArrowRight className="h-4 w-4" />
+                      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                     </Link>
                     {!isVip && (
                       <button
@@ -1062,7 +1211,7 @@ export function HomeStudioClient() {
               </span>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {ieltsExams.map(renderExamBookCard)}
+              {ieltsExams.map((exam, idx) => renderExamBookCard(exam, idx))}
             </div>
           </section>
         )}
@@ -1080,7 +1229,7 @@ export function HomeStudioClient() {
               </span>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-              {necAndChuyenExams.map(renderExamBookCard)}
+              {necAndChuyenExams.map((exam, idx) => renderExamBookCard(exam, idx))}
             </div>
           </section>
         )}
@@ -1093,6 +1242,86 @@ export function HomeStudioClient() {
           </div>
         )}
       </div>
+
+      {/* Exam Blueprint Quick-Preview Modal */}
+      {previewExam && (
+        <div
+          id="exam-blueprint-preview-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
+          onClick={() => setPreviewExam(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
+                  <Eye className="h-3.5 w-3.5" />
+                  Xem nhanh cấu trúc đề thi (Blueprint)
+                </div>
+                <h3 className="mt-1 text-base font-extrabold text-slate-900 leading-snug">
+                  {previewExam.title}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {previewExam.provinceOrSource} · {previewExam.durationMin} phút · {previewExam.questionCount} câu · {previewExam.level}
+                </p>
+              </div>
+              <button
+                type="button"
+                id="close-blueprint-preview-btn"
+                onClick={() => setPreviewExam(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                Các phần &amp; dạng câu hỏi trong đề
+              </div>
+              <ul className="space-y-1.5 text-xs font-medium text-slate-700">
+                {(
+                  EXAM_CODE_MAP[previewExam.slug]?.blueprint || [
+                    `${previewExam.questionCount} câu hỏi chuẩn CBT`,
+                    `Thời gian quy định: ${previewExam.durationMin} phút`,
+                  ]
+                ).map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2 rounded-lg bg-white px-3 py-2 ring-1 ring-slate-200/70">
+                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-indigo-50 font-mono text-[10px] font-extrabold text-indigo-700">
+                      {idx + 1}
+                    </span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPreviewExam(null)}
+                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = previewExam;
+                  setPreviewExam(null);
+                  setSelectedExamForModal(target);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-700"
+              >
+                Vào làm bài ngay
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ExamStartModal
         exam={selectedExamForModal}

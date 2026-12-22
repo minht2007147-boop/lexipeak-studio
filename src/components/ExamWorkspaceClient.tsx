@@ -62,6 +62,8 @@ import { ListeningAudioBar, ListeningAudioBarHandle } from './ListeningAudioBar'
 import { InteractiveListeningScript } from './InteractiveListeningScript';
 import { CdIeltsQuestionGroups } from './CdIeltsQuestionGroups';
 import { ExamResultDashboard } from './ExamResultDashboard';
+import { FocusAmbienceControl } from './FocusAmbienceControl';
+import { awardStudyPoints } from '@/lib/study-rewards';
 
 function formatHhMmSs(totalSec: number): string {
   const s = Math.max(0, Math.floor(totalSec));
@@ -476,6 +478,7 @@ function ExamStudioInner({ slug }: { slug: string }) {
           setViewMode('dashboard');
           setRetryOnlyIds(null);
           clearExamDraft(exam.slug);
+          awardStudyPoints(50, 'exam_submit');
         }
       } catch (err) {
         setSubmitError((err as Error)?.message || 'Lỗi kết nối khi nộp bài.');
@@ -550,6 +553,7 @@ function ExamStudioInner({ slug }: { slug: string }) {
   const handleRetryWrong = useCallback(
     (wrongIds: string[]) => {
       if (!exam || wrongIds.length === 0) return;
+      awardStudyPoints(20, 'fix_wrong');
       const idSet = new Set(wrongIds);
       setAnswers((prev) => {
         const next = { ...prev };
@@ -1328,20 +1332,25 @@ function ExamStudioInner({ slug }: { slug: string }) {
           </div>
 
           {examMode === 'practice' && !submission && (
-            <button
-              type="button"
-              id="toggle-practice-hints-btn"
-              onClick={() => setShowHints((v) => !v)}
-              title="Bật/tắt gợi ý tư duy"
-              className={`hidden sm:inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition ${
-                showHints
-                  ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-300'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              <Lightbulb className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">Gợi ý</span>
-            </button>
+            <>
+              <button
+                type="button"
+                id="toggle-practice-hints-btn"
+                onClick={() => setShowHints((v) => !v)}
+                title="Bật/tắt gợi ý tư duy"
+                className={`hidden sm:inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition ${
+                  showHints
+                    ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-300'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                <Lightbulb className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">Gợi ý</span>
+              </button>
+              <div className="hidden sm:block">
+                <FocusAmbienceControl compact />
+              </div>
+            </>
           )}
         </div>
 

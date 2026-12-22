@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -75,7 +75,7 @@ function CircularRing({
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
-          style={{ transition: 'stroke-dashoffset 0.7s ease-out' }}
+          style={{ transition: 'stroke-dashoffset 0.12s linear' }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
@@ -131,6 +131,104 @@ export function ExamResultDashboard({
     });
     return init;
   });
+
+  // Animated score & donut count-up (1.1s ease-out)
+  const [animatedScore, setAnimatedScore] = useState(0);
+  const [animatedPct, setAnimatedPct] = useState(0);
+  const confettiCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      setAnimatedScore(submission.score);
+      setAnimatedPct(submission.percentage);
+      return;
+    }
+
+    const duration = 1100;
+    const start = performance.now();
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setAnimatedScore(submission.score * eased);
+      setAnimatedPct(Math.round(submission.percentage * eased));
+      if (t < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        setAnimatedScore(submission.score);
+        setAnimatedPct(submission.percentage);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [submission.score, submission.percentage]);
+
+  // Tasteful 2.5s Canvas2D confetti burst when accuracy >= 75%
+  useEffect(() => {
+    if (submission.percentage < 75) return;
+    if (
+      typeof window === 'undefined' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const canvas = confettiCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth || 640;
+    const height = canvas.clientHeight || 260;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.scale(dpr, dpr);
+
+    const colors = ['#4F46E5', '#F59E0B', '#10B981', '#818CF8', '#FBBF24'];
+    const particles = Array.from({ length: 56 }, () => ({
+      x: width * (0.2 + Math.random() * 0.6),
+      y: height * 0.25,
+      vx: (Math.random() - 0.5) * 6.5,
+      vy: -3 - Math.random() * 5,
+      size: 4 + Math.random() * 4,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.2,
+    }));
+
+    const start = performance.now();
+    let rafId = 0;
+
+    const draw = (now: number) => {
+      const elapsed = now - start;
+      ctx.clearRect(0, 0, width, height);
+      const alpha = Math.max(0, 1 - elapsed / 2500);
+      if (alpha <= 0) return;
+
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.16;
+        p.rot += p.vrot;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        ctx.restore();
+      }
+      rafId = requestAnimationFrame(draw);
+    };
+
+    rafId = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(rafId);
+  }, [submission.percentage]);
 
   const stats = useMemo(() => {
     let correct = 0;
@@ -222,6 +320,22 @@ export function ExamResultDashboard({
 
   const isIelts = exam.summary.category === 'IELTS Academic';
 
+  const honorStamp =
+    submission.percentage >= 85
+      ? {
+          text: '★ XUẤT SẮC · KIỆN TƯỚNG',
+          classes: 'border-emerald-600/80 bg-emerald-50/95 text-emerald-800',
+        }
+      : submission.percentage >= 70
+      ? {
+          text: '✦ ẤN TƯỢNG · BỨT PHÁ',
+          classes: 'border-indigo-600/80 bg-indigo-50/95 text-indigo-800',
+        }
+      : {
+          text: '◈ ĐANG TĂNG TỐC',
+          classes: 'border-amber-600/80 bg-amber-50/95 text-amber-900',
+        };
+
   return (
     <div className="print-report-container mx-auto max-w-6xl px-4 py-6 sm:px-6 space-y-6">
       {/* Official Printable PDF Score Report Header (visible on print) */}
@@ -243,19 +357,36 @@ export function ExamResultDashboard({
       </div>
 
       {/* Top Result Summary Card */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="grid grid-cols-1 gap-6 p-6 lg:grid-cols-12 lg:items-center">
+      <section className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        {/* Confetti Canvas Overlay (accuracy >= 75%) */}
+        {submission.percentage >= 75 && (
+          <canvas
+            ref={confettiCanvasRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 h-full w-full no-print"
+          />
+        )}
+
+        {/* Tilted Academic Honor Stamp */}
+        <div
+          id="result-academic-honor-stamp"
+          className={`pointer-events-none absolute right-4 top-4 z-10 hidden sm:inline-flex -rotate-3 items-center rounded-lg border-2 border-dashed px-3 py-1 font-mono text-[11px] font-extrabold tracking-wider shadow-2xs ${honorStamp.classes}`}
+        >
+          {honorStamp.text}
+        </div>
+
+        <div className="relative z-10 grid grid-cols-1 gap-6 p-6 lg:grid-cols-12 lg:items-center">
           {/* Left: Large Circular Donut Ring */}
           <div className="flex flex-col items-center justify-center lg:col-span-4 lg:border-r lg:border-slate-100 lg:pr-6">
-            <CircularRing size={156} strokeWidth={12} percentage={submission.percentage} color={ringColor}>
-              <div className="font-mono text-2xl font-extrabold text-slate-900">
-                {submission.score.toFixed(1)}
+            <CircularRing size={156} strokeWidth={12} percentage={animatedPct} color={ringColor}>
+              <div className="font-mono text-2xl font-extrabold text-slate-900 tabular-nums">
+                {animatedScore.toFixed(1)}
                 <span className="text-sm font-semibold text-slate-400">
                   /{submission.maxScore.toFixed(1)}
                 </span>
               </div>
               <div className="mt-0.5 text-xs font-extrabold text-indigo-600">
-                {isIelts ? estimateIeltsBand(submission.percentage) : `${submission.percentage}%`}
+                {isIelts ? estimateIeltsBand(animatedPct) : `${animatedPct}%`}
               </div>
             </CircularRing>
             <h2 className="mt-3 text-center text-sm font-extrabold text-slate-900">

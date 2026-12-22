@@ -166,16 +166,18 @@ export default function PricingPage() {
         {VIP_PLANS.map((p) => {
           const isGoalMatch = activeGoalObj.recommendedPlan === p.id;
           const isCurrentPlan = (profile?.plan || 'free') === p.id;
+          const isProCard = p.id === 'pro';
 
-          return (
+          const cardInner = (
             <div
-              key={p.id}
-              className={`relative flex flex-col justify-between rounded-2xl border-2 bg-white p-5 shadow-2xs transition ${
-                isGoalMatch
-                  ? 'border-indigo-600 ring-4 ring-indigo-600/10'
+              className={`relative flex h-full flex-col justify-between rounded-2xl bg-white p-5 shadow-2xs transition ${
+                isProCard
+                  ? 'border border-transparent'
+                  : isGoalMatch
+                  ? 'border-2 border-indigo-600 ring-4 ring-indigo-600/10'
                   : p.highlight
-                  ? 'border-amber-400'
-                  : 'border-slate-200'
+                  ? 'border-2 border-amber-400'
+                  : 'border-2 border-slate-200'
               }`}
             >
               <div>
@@ -256,6 +258,18 @@ export default function PricingPage() {
               </div>
             </div>
           );
+
+          return isProCard ? (
+            <div
+              key={p.id}
+              id="pricing-pro-luminous-card"
+              className="luminous-pro-border rounded-2xl shadow-lg shadow-indigo-500/10"
+            >
+              {cardInner}
+            </div>
+          ) : (
+            <React.Fragment key={p.id}>{cardInner}</React.Fragment>
+          );
         })}
       </section>
 
@@ -329,13 +343,16 @@ export default function PricingPage() {
         {checkoutTab === 'vietqr' ? (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-12 items-center">
             <div className="md:col-span-5 flex flex-col items-center rounded-2xl border border-slate-200 bg-slate-50 p-5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                id="pricing-dynamic-vietqr-img"
-                src={qrUrl}
-                alt={`Vietcombank VietQR ${activeCheckoutPlan.name}`}
-                className="h-64 w-auto rounded-xl bg-white p-2 shadow-xs"
-              />
+              <div className="relative overflow-hidden rounded-xl bg-white p-2 shadow-sm ring-1 ring-indigo-100">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  id="pricing-dynamic-vietqr-img"
+                  src={qrUrl}
+                  alt={`Vietcombank VietQR ${activeCheckoutPlan.name}`}
+                  className="h-64 w-auto rounded-lg"
+                />
+                <div className="qr-scan-line" aria-hidden="true" />
+              </div>
               <span className="mt-2.5 text-xs font-semibold text-slate-600">
                 Quét mã bằng ứng dụng Ngân hàng bất kỳ (Napas 24/7)
               </span>
