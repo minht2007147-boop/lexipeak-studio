@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
+import { ThemeProvider } from '@/context/ThemeContext';
 import { AppShellChrome } from '@/components/AppShellChrome';
 import { AuthModal } from '@/components/AuthModal';
 import { VipCheckoutModal } from '@/components/VipCheckoutModal';
+import { SecurityShieldGate } from '@/components/SecurityShieldGate';
 
 export const metadata: Metadata = {
   title: {
@@ -35,7 +37,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi">
+    <html lang="vi" data-site-theme="obsidian">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
@@ -44,12 +46,15 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen flex flex-col font-sans bg-[#F5F7FB] text-slate-900">
-        <AuthProvider>
-          <AppShellChrome>{children}</AppShellChrome>
-          <AuthModal />
-          <VipCheckoutModal />
-        </AuthProvider>
+      <body className="min-h-screen flex flex-col font-sans bg-[#060913] text-slate-900">
+        <ThemeProvider>
+          <AuthProvider>
+            <SecurityShieldGate />
+            <AppShellChrome>{children}</AppShellChrome>
+            <AuthModal />
+            <VipCheckoutModal />
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

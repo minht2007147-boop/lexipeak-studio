@@ -406,8 +406,38 @@ body {
   pointer-events: none;
 }
 
+/* ===== Wave 4A: Obsidian Sovereign Luxury UI ===== */
+.prestige-marquee-mask {
+  mask-image: linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%);
+}
+
+.marquee-track-slow {
+  display: flex;
+  width: max-content;
+  animation: lexipeakMarquee 42s linear infinite;
+  will-change: transform;
+}
+
+.prestige-marquee-mask:hover .marquee-track-slow {
+  animation-play-state: paused;
+}
+
+.obsidian-glass {
+  background: rgba(13, 20, 38, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.obsidian-shell {
+  background-color: #060913;
+  color: #F8FAFC;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .marquee-track,
+  .marquee-track-slow,
   .book-card::after,
   .stagger-fade-up,
   .soundwave-ring,
