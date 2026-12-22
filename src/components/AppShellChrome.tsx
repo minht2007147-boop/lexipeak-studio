@@ -4,6 +4,7 @@ import React from 'react';
 import { usePathname } from 'next/navigation';
 import { Navbar } from './Navbar';
 import { ObsidianBackdrop } from './ObsidianBackdrop';
+import { CommandPalette } from './CommandPalette';
 import { useSiteTheme } from '@/context/ThemeContext';
 
 export function AppShellChrome({ children }: { children: React.ReactNode }) {
@@ -16,24 +17,24 @@ export function AppShellChrome({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  // Homepage and /arena use deep Obsidian Sovereign dark surfaces directly;
-  // /vocab, /pricing, /history, /admin keep clean readable cards over the chosen backdrop
-  const darkSurfaceRoute = pathname === '/' || pathname?.startsWith('/arena');
+  // Native Obsidian Sovereign dark-glass pages: /, /arena, /vocab, /pricing, /history
+  const isAdminRoute = pathname?.startsWith('/admin');
 
   return (
     <div
       className={`relative flex min-h-screen flex-col transition-colors duration-300 ${
         isObsidian
-          ? darkSurfaceRoute
-            ? 'obsidian-shell text-slate-100'
-            : 'bg-[#060913] text-slate-900'
+          ? isAdminRoute
+            ? 'bg-[#060913] text-slate-900'
+            : 'obsidian-shell text-slate-100'
           : 'bg-[#F7F8FC] text-slate-900'
       }`}
     >
       <ObsidianBackdrop />
       <Navbar />
+      <CommandPalette />
       <main className="relative z-10 flex-1">
-        {isObsidian && !darkSurfaceRoute ? (
+        {isObsidian && isAdminRoute ? (
           <div className="mx-auto my-5 max-w-7xl px-3 sm:px-6 lg:px-8">
             <div className="rounded-3xl border border-white/15 bg-[#F8FAFC]/96 shadow-2xl shadow-black/50 backdrop-blur-md">
               {children}

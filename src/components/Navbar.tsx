@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   Crown,
   LogIn,
@@ -24,6 +24,7 @@ import {
   StudyRewardsState,
 } from '@/lib/study-rewards';
 import { SovereignPassModal } from './SovereignPassModal';
+import { OPEN_CMDK_EVENT, OPEN_SOVEREIGN_PASS_EVENT } from './CommandPalette';
 
 const MARQUEE_ITEMS = [
   '🔥 Mới: Đề Chọn ĐTQG An Giang 2026–2027 Vòng 2 (Audio 29:33 + Script bấm-là-nghe)',
@@ -34,7 +35,6 @@ const MARQUEE_ITEMS = [
 
 export function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const { user, profile, isVip, isAdmin, openAuthModal, signOut } = useAuth();
   const { isObsidian, toggleTheme } = useSiteTheme();
 
@@ -49,36 +49,17 @@ export function Navbar() {
       const detail = (e as CustomEvent<StudyRewardsState>).detail;
       setRewards(detail || loadStudyRewards());
     };
+    const onOpenPass = () => setPassOpen(true);
     window.addEventListener(REWARDS_EVENT, onUpdate);
-    return () => window.removeEventListener(REWARDS_EVENT, onUpdate);
+    window.addEventListener(OPEN_SOVEREIGN_PASS_EVENT, onOpenPass);
+    return () => {
+      window.removeEventListener(REWARDS_EVENT, onUpdate);
+      window.removeEventListener(OPEN_SOVEREIGN_PASS_EVENT, onOpenPass);
+    };
   }, []);
 
-  // Global Ctrl+K / Cmd+K quick-search shortcut
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        const searchEl = document.getElementById('homepage-search-input') as HTMLInputElement | null;
-        if (searchEl) {
-          searchEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          searchEl.focus();
-        } else {
-          router.push('/#sec-catalog');
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [router]);
-
   const handleQuickSearchClick = () => {
-    const searchEl = document.getElementById('homepage-search-input') as HTMLInputElement | null;
-    if (searchEl) {
-      searchEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      searchEl.focus();
-    } else {
-      router.push('/#sec-catalog');
-    }
+    window.dispatchEvent(new CustomEvent(OPEN_CMDK_EVENT));
   };
 
   const navItems = [
