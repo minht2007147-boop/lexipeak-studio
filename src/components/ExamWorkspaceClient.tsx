@@ -25,10 +25,16 @@ import {
   Play,
   X,
   RotateCcw,
+  Check,
+  CheckCircle2,
+  StickyNote,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { auth } from '@/lib/firebase-client';
 import { useAuth } from '@/context/AuthContext';
 import { buildPartQuestionGroups } from '@/lib/question-groups';
+import { clearExamDraft, loadExamDraft, saveExamDraft } from '@/lib/exam-draft';
 import {
   BilingualScriptBlock,
   ExamContent,
@@ -55,6 +61,60 @@ function formatHhMmSs(totalSec: number): string {
   const mm = Math.floor((s % 3600) / 60);
   const ss = s % 60;
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}
+
+function normalizePartPassage(part: ExamPart): { label?: string; text: string }[] {
+  if (Array.isArray(part.passage) && part.passage.length > 0) {
+    return part.passage
+      .map((item) => {
+        const text =
+          typeof item.text === 'string' && item.text.trim()
+            ? item.text.trim()
+            : Array.isArray(item.sentences)
+            ? item.sentences.join(' ').trim()
+            : '';
+        return { label: item.label, text };
+      })
+      .filter((item) => item.text.length > 0);
+  }
+  if (Array.isArray(part.passageParagraphs) && part.passageParagraphs.length > 0) {
+    return part.passageParagraphs
+      .map((p) => ({ text: p }))
+      .filter((item) => item.text.trim().length > 0);
+  }
+  return [];
+}
+
+const WORD_BOX_STEM_MAP: Record<string, string[]> = {
+  BEAR: ['bear', 'forbear', 'forebear', 'unbear'],
+  BIOLOGY: ['biolog'],
+  DISTANCE: ['distan'],
+  PARTY: ['part', 'partisan'],
+  CULTURE: ['cultur'],
+  CIVIL: ['civil'],
+  ELEPHANT: ['elephant'],
+  LAY: ['lay', 'outlay', 'laid'],
+  RUN: ['run', 'outrun', 'ran'],
+  VOICE: ['voic', 'vocal'],
+};
+
+function isWordBoxRootUsed(
+  rootWord: string,
+  answers: Record<string, unknown>,
+  part: ExamPart
+): boolean {
+  const upper = rootWord.trim().toUpperCase();
+  const stems = WORD_BOX_STEM_MAP[upper] || [upper.toLowerCase().slice(0, Math.max(3, upper.length - 1))];
+  for (const q of part.questions) {
+    const raw = answers[q.id];
+    if (typeof raw !== 'string') continue;
+    const val = raw.trim().toLowerCase();
+    if (!val || val.length < 3) continue;
+    if (stems.some((st) => val.includes(st))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 type FontScale = 'sm' | 'md' | 'lg';
@@ -130,6 +190,10 @@ function ExamStudioInner({ slug }: { slug: string }) {
   const [showHints, setShowHints] = useState(false);
   const [flaggedQuestions, setFlaggedQuestions] = useState<Record<string, boolean>>({});
   const [retryOnlyIds, setRetryOnlyIds] = useState<Set<string> | null>(null);
+  const [scratchpadText, setScratchpadText] = useState('');
+  const [scratchpadOpen, setScratchpadOpen] = useState(true);
+  const [restoredToast, setRestoredToast] = useState(false);
+  const draftCheckedRef = useRef(false);
 
   // Answers & Submission results
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
@@ -166,7 +230,11 @@ function ExamStudioInner({ slug }: { slug: string }) {
     if (savedTheme === 'light' || savedTheme === 'warm' || savedTheme === 'contrast') {
       setPaperTheme(savedTheme);
     }
-  }, []);
+    const savedScratchpad = window.localStorage.getItem(`lexipeak_scratchpad_${slug}`);
+    if (typeof savedScratchpad === 'string') {
+      setScratchpadText(savedScratchpad);
+    }
+  }, [slug]);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -227,9 +295,36 @@ function ExamStudioInner({ slug }: { slug: string }) {
       } else if (!res.ok) {
         setFetchError(data.error || 'Không thể tải dữ liệu đề thi.');
       } else {
+        const loadedExam = data.exam as ExamContent;
         setLockedState(null);
-        setExam(data.exam as ExamContent);
-        setRemainingSec((data.exam as ExamContent).summary.durationMin * 60);
+        setExam(loadedExam);
+        if (!draftCheckedRef.current) {
+          draftCheckedRef.current = true;
+          const draft = loadExamDraft(loadedExam.slug);
+          if (draft && (Object.keys(draft.answers || {}).length > 0 || draft.elapsedSec > 0)) {
+            setAnswers(draft.answers || {});
+            setFlaggedQuestions(draft.flaggedQuestions || {});
+            setActiveSecIdx(
+              Math.min(Math.max(0, draft.activeSecIdx || 0), Math.max(0, loadedExam.sections.length - 1))
+            );
+            setActivePartIdx(Math.max(0, draft.activePartIdx || 0));
+            setExamMode(draft.examMode === 'practice' ? 'practice' : 'real');
+            setShowHints(draft.examMode === 'practice');
+            setRemainingSec(
+              Number.isFinite(draft.remainingSec) && draft.remainingSec >= 0
+                ? draft.remainingSec
+                : loadedExam.summary.durationMin * 60
+            );
+            setElapsedSec(Math.max(0, draft.elapsedSec || 0));
+            setSessionStarted(true);
+            setRestoredToast(true);
+            setTimeout(() => setRestoredToast(false), 5000);
+          } else {
+            setRemainingSec(loadedExam.summary.durationMin * 60);
+          }
+        } else {
+          setRemainingSec(loadedExam.summary.durationMin * 60);
+        }
       }
     } catch (err) {
       setFetchError((err as Error)?.message || 'Lỗi kết nối máy chủ.');
@@ -333,6 +428,7 @@ function ExamStudioInner({ slug }: { slug: string }) {
           setModelAnswers(data.modelAnswers || {});
           setViewMode('dashboard');
           setRetryOnlyIds(null);
+          clearExamDraft(exam.slug);
         }
       } catch (err) {
         setSubmitError((err as Error)?.message || 'Lỗi kết nối khi nộp bài.');
@@ -441,6 +537,7 @@ function ExamStudioInner({ slug }: { slug: string }) {
 
   const handleRetryAll = useCallback(() => {
     if (!exam) return;
+    clearExamDraft(exam.slug);
     setAnswers({});
     setFlaggedQuestions({});
     setRetryOnlyIds(null);
@@ -509,6 +606,156 @@ function ExamStudioInner({ slug }: { slug: string }) {
     });
     return map;
   }, [exam, retryOnlyIds]);
+
+  const allFlatSlots = useMemo(() => {
+    const flat: BottomSlot[] = [];
+    if (!exam) return flat;
+    exam.sections.forEach((sec) => {
+      sec.parts.forEach((part) => {
+        const list = partSlotsMap[part.id];
+        if (list) flat.push(...list);
+      });
+    });
+    return flat;
+  }, [exam, partSlotsMap]);
+
+  const totalAnsweredCount = useMemo(
+    () => allFlatSlots.filter((s) => isSlotAnswered(s)).length,
+    [allFlatSlots, isSlotAnswered]
+  );
+
+  const overallAnsweredPct =
+    allFlatSlots.length > 0 ? Math.round((totalAnsweredCount / allFlatSlots.length) * 100) : 0;
+
+  // Debounced Zero-Loss Auto-Save into localStorage (lexipeak_draft_${slug})
+  const latestDraftPayloadRef = useRef<{
+    exam: ExamContent;
+    examMode: ExamSessionMode;
+    answers: Record<string, unknown>;
+    flaggedQuestions: Record<string, boolean>;
+    activeSecIdx: number;
+    activePartIdx: number;
+    remainingSec: number;
+    elapsedSec: number;
+    answeredCount: number;
+    totalCount: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!exam || !sessionStarted || submission) {
+      latestDraftPayloadRef.current = null;
+      return;
+    }
+    const payload = {
+      exam,
+      examMode,
+      answers,
+      flaggedQuestions,
+      activeSecIdx,
+      activePartIdx,
+      remainingSec,
+      elapsedSec,
+      answeredCount: totalAnsweredCount,
+      totalCount: allFlatSlots.length,
+    };
+    latestDraftPayloadRef.current = payload;
+
+    const timer = window.setTimeout(() => {
+      saveExamDraft({
+        slug: payload.exam.slug,
+        title: payload.exam.summary.title,
+        examMode: payload.examMode,
+        answers: payload.answers,
+        flaggedQuestions: payload.flaggedQuestions,
+        activeSecIdx: payload.activeSecIdx,
+        activePartIdx: payload.activePartIdx,
+        remainingSec: payload.remainingSec,
+        elapsedSec: payload.elapsedSec,
+        answeredCount: payload.answeredCount,
+        totalCount: payload.totalCount,
+        updatedAt: new Date().toISOString(),
+      });
+    }, 600);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    exam,
+    sessionStarted,
+    submission,
+    examMode,
+    answers,
+    flaggedQuestions,
+    activeSecIdx,
+    activePartIdx,
+    remainingSec,
+    elapsedSec,
+    totalAnsweredCount,
+    allFlatSlots.length,
+  ]);
+
+  useEffect(() => {
+    const flush = () => {
+      const p = latestDraftPayloadRef.current;
+      if (!p) return;
+      saveExamDraft({
+        slug: p.exam.slug,
+        title: p.exam.summary.title,
+        examMode: p.examMode,
+        answers: p.answers,
+        flaggedQuestions: p.flaggedQuestions,
+        activeSecIdx: p.activeSecIdx,
+        activePartIdx: p.activePartIdx,
+        remainingSec: p.remainingSec,
+        elapsedSec: p.elapsedSec,
+        answeredCount: p.answeredCount,
+        totalCount: p.totalCount,
+        updatedAt: new Date().toISOString(),
+      });
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, []);
+
+  // Keyboard shortcuts: Alt+ArrowLeft / Alt+ArrowRight (prev/next question), Alt+F (flag current)
+  useEffect(() => {
+    if (!sessionStarted || submission || viewMode !== 'workspace' || allFlatSlots.length === 0) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const currentIdx = focusedQuestionId
+          ? allFlatSlots.findIndex((s) => s.questionId === focusedQuestionId)
+          : -1;
+        const delta = e.key === 'ArrowRight' ? 1 : -1;
+        let nextIdx = currentIdx === -1 ? 0 : currentIdx + delta;
+        if (nextIdx < 0) nextIdx = 0;
+        if (nextIdx >= allFlatSlots.length) nextIdx = allFlatSlots.length - 1;
+        const target = allFlatSlots[nextIdx];
+        if (target) {
+          scrollToQuestion(target.sectionIdx, target.partIdx, target.questionId);
+        }
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        const targetId = focusedQuestionId || activePart?.questions[0]?.id;
+        if (targetId) {
+          toggleFlag(targetId);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    sessionStarted,
+    submission,
+    viewMode,
+    allFlatSlots,
+    focusedQuestionId,
+    activePart,
+    scrollToQuestion,
+    toggleFlag,
+  ]);
 
   const themeClass =
     paperTheme === 'contrast'
@@ -813,8 +1060,9 @@ function ExamStudioInner({ slug }: { slug: string }) {
     }
   };
 
+  const normalizedPassage = normalizePartPassage(activePart);
   const hasLeftPassage =
-    Boolean(activePart.passageParagraphs?.length && !passageMovedToRight) ||
+    Boolean(normalizedPassage.length > 0 && !passageMovedToRight) ||
     Boolean(activePart.numberedLines?.length) ||
     Boolean(activePart.sentenceChoices?.length) ||
     Boolean(activePart.missingParagraphs?.length) ||
@@ -1133,62 +1381,94 @@ function ExamStudioInner({ slug }: { slug: string }) {
                   </div>
                 )}
 
-                {/* Word Box shown on Left ONLY if passage wasn't moved to Right inline-cloze */}
-                {activePart.wordBox && !passageMovedToRight && (
-                  <div className="exam-surface-card rounded-xl border border-slate-300 bg-slate-50 p-3.5">
-                    <div className="mb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                      Word Box
+                {/* Interactive Word Box prominently in Left Pane (Q46-50), dimming/checking off used root words */}
+                {activePart.wordBox && activePart.wordBox.length > 0 && (
+                  <div
+                    id="left-interactive-word-box"
+                    className="exam-surface-card rounded-xl border-2 border-indigo-200 bg-indigo-50/35 p-4 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-800">
+                        Word Box (Tự động gạch mờ từ đã dùng)
+                      </div>
+                      <span className="rounded bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-slate-600 ring-1 ring-slate-200">
+                        {activePart.wordBox.length} từ gốc
+                      </span>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {activePart.wordBox.map((w) => (
-                        <span
-                          key={w}
-                          className="rounded border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs font-extrabold text-slate-900"
-                        >
-                          {w}
-                        </span>
-                      ))}
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-2">
+                      {activePart.wordBox.map((w) => {
+                        const isBioExample = w.toUpperCase() === 'BIOLOGY';
+                        const isUsed = isBioExample || isWordBoxRootUsed(w, answers, activePart);
+                        return (
+                          <div
+                            key={w}
+                            className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 font-mono text-xs font-extrabold transition ${
+                              isBioExample
+                                ? 'border-slate-200 bg-slate-100/80 text-slate-400 line-through'
+                                : isUsed
+                                ? 'border-emerald-300 bg-emerald-50/80 text-emerald-800 line-through opacity-75'
+                                : 'border-slate-300 bg-white text-slate-900 shadow-2xs'
+                            }`}
+                          >
+                            <span>
+                              {w}
+                              {isBioExample && (
+                                <span className="ml-1.5 text-[10px] font-semibold text-slate-500 no-underline inline-block">
+                                  (0 → biological)
+                                </span>
+                              )}
+                            </span>
+                            {isUsed && (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 no-underline" />
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
 
-                {/* Reading / Reference Passage with Free-Text Highlighting */}
-                {activePart.passageParagraphs &&
-                  activePart.passageParagraphs.length > 0 &&
-                  !passageMovedToRight && (
-                    <div className="space-y-3.5">
-                      {activePart.passageTitle && (
-                        <h3 className="text-[1.08em] font-extrabold tracking-tight">
-                          {activePart.passageTitle}
-                        </h3>
-                      )}
-                      <div className="space-y-3.5 leading-[1.78]">
-                        {activePart.passageParagraphs.map((para, pIdx) => (
+                {/* Normalized Reading / Reference Passage (supports passage:[{label,text|sentences}] AND passageParagraphs) */}
+                {normalizedPassage.length > 0 && !passageMovedToRight && (
+                  <div className="space-y-3.5">
+                    {activePart.passageTitle && (
+                      <h3 className="text-[1.08em] font-extrabold tracking-tight">
+                        {activePart.passageTitle}
+                      </h3>
+                    )}
+                    <div className="space-y-3.5 leading-[1.78]">
+                      {normalizedPassage.map((item, pIdx) => (
+                        <div key={`${activePart.id}-p-${pIdx}`} className="flex items-start gap-2.5">
+                          {item.label && (
+                            <span className="mt-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-600 font-mono text-xs font-extrabold text-white shadow-2xs">
+                              {item.label}
+                            </span>
+                          )}
                           <HighlightableText
-                            key={`${activePart.id}-p-${pIdx}`}
                             blockId={`left-${activePart.id}-p-${pIdx}`}
-                            text={para}
+                            text={item.text}
                             as="p"
-                            className="text-justify"
+                            className="flex-1 text-justify"
                           />
-                        ))}
-                      </div>
-                      {activePart.passageSource && (
-                        <p className="text-right text-xs font-semibold italic text-slate-500">
-                          ({activePart.passageSource})
-                        </p>
-                      )}
+                        </div>
+                      ))}
                     </div>
-                  )}
+                    {activePart.passageSource && (
+                      <p className="text-right text-xs font-semibold italic text-slate-500">
+                        ({activePart.passageSource})
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {/* If Cloze passage moved to Right for inline inputs, show crisp title & strategy note */}
                 {passageMovedToRight && (
-                  <div className="exam-surface-card rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 space-y-2 text-xs text-slate-700">
+                  <div className="exam-surface-card rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5 space-y-1.5 text-xs text-slate-700">
                     <div className="font-extrabold text-indigo-800">
                       {activePart.passageTitle || activePart.title}
                     </div>
                     <p>
-                      Đoạn văn đã được tích hợp <strong>ô nhập liệu trực tiếp (Inline Cloze)</strong> ngay ở khung bên phải để bạn điền từ liền mạch theo ngữ cảnh. Bôi đen bất kỳ cụm từ nào để tô sáng hoặc ghi chú!
+                      Đoạn văn đã được tích hợp <strong>ô nhập liệu trực tiếp (Inline Cloze)</strong> bên phải. Nhấn <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 font-mono text-[10px]">Enter</kbd> để nhảy nhanh sang ô trống kế tiếp!
                     </p>
                     {activePart.passageSource && (
                       <p className="italic text-slate-500">Nguồn: {activePart.passageSource}</p>
@@ -1337,10 +1617,63 @@ function ExamStudioInner({ slug }: { slug: string }) {
                   </div>
                 )}
 
-                {/* Empty left-pane guidance when listening-only part has no passage */}
-                {!hasLeftPassage && !passageMovedToRight && !activePart.wordBox && (
-                  <div className="exam-surface-card rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-6 text-center text-xs text-slate-500">
-                    Sử dụng trình phát Audio trên thanh công cụ phía trên và hoàn thành câu hỏi ở khung bên phải. Full Script song ngữ sẽ tự động mở khóa ngay sau khi nộp bài.
+                {/* Collapsible Quick Scratchpad (balanced Left Pane on Listening & Inline-Cloze parts) */}
+                {(!hasLeftPassage || passageMovedToRight) && (
+                  <div
+                    id="left-quick-scratchpad"
+                    className="exam-surface-card overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setScratchpadOpen((v) => !v)}
+                      className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-extrabold text-slate-800 hover:bg-slate-100/80"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <StickyNote className="h-3.5 w-3.5 text-amber-600" />
+                        Ghi chú nháp (Quick Scratchpad)
+                      </span>
+                      {scratchpadOpen ? (
+                        <ChevronUp className="h-4 w-4 text-slate-400" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-slate-400" />
+                      )}
+                    </button>
+                    {scratchpadOpen && (
+                      <div className="border-t border-slate-200/80 p-3 space-y-1.5">
+                        <textarea
+                          rows={7}
+                          value={scratchpadText}
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            setScratchpadText(next);
+                            if (typeof window !== 'undefined') {
+                              try {
+                                window.localStorage.setItem(`lexipeak_scratchpad_${slug}`, next);
+                              } catch {}
+                            }
+                          }}
+                          placeholder="Ghi nhanh từ khóa, paraphrase, loại từ cần điền (N / V / Adj) hoặc số liệu nghe được... (tự động lưu cục bộ)"
+                          className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs leading-relaxed text-slate-800 focus:border-indigo-600 focus:outline-none"
+                        />
+                        <div className="flex items-center justify-between text-[10px] text-slate-500">
+                          <span>Tự động lưu trên trình duyệt · Phím tắt: Alt+←/→ chuyển câu, Alt+F cắm cờ</span>
+                          {scratchpadText.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setScratchpadText('');
+                                if (typeof window !== 'undefined') {
+                                  window.localStorage.removeItem(`lexipeak_scratchpad_${slug}`);
+                                }
+                              }}
+                              className="font-bold text-rose-600 hover:underline"
+                            >
+                              Xóa nháp
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1422,8 +1755,18 @@ function ExamStudioInner({ slug }: { slug: string }) {
             </HighlightablePane>
           </div>
 
-          {/* 4. OFFICIAL CD-IELTS BOTTOM NAVIGATION FOOTER (h-11 / 44px) */}
-          <footer className="exam-chrome flex h-11 shrink-0 items-center justify-between gap-2 border-t border-slate-200 bg-white px-2.5 sm:px-4">
+          {/* 4. OFFICIAL CD-IELTS BOTTOM NAVIGATION FOOTER (h-11 / 44px) WITH HAIRLINE PROGRESS BAR */}
+          <footer className="exam-chrome relative flex h-11 shrink-0 items-center justify-between gap-2 border-t border-slate-200 bg-white px-2.5 sm:px-4">
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-slate-200/70"
+              title={`Tiến độ hoàn thành: ${totalAnsweredCount}/${allFlatSlots.length} (${overallAnsweredPct}%)`}
+            >
+              <div
+                id="cbt-bottom-progress-fill"
+                style={{ width: `${overallAnsweredPct}%` }}
+                className="h-full bg-indigo-600 transition-all duration-300"
+              />
+            </div>
             <div className="studio-scroll flex flex-1 items-center gap-2 overflow-x-auto py-1">
               {activeSection.parts.map((part, pIdx) => {
                 const slots = partSlotsMap[part.id] || [];
@@ -1529,6 +1872,24 @@ function ExamStudioInner({ slug }: { slug: string }) {
             </div>
           </footer>
         </>
+      )}
+      {/* Draft Restored Toast */}
+      {restoredToast && (
+        <div
+          id="draft-restored-toast"
+          role="status"
+          className="fixed bottom-14 left-1/2 z-50 -translate-x-1/2 flex items-center gap-2 rounded-xl border border-emerald-200 bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xl"
+        >
+          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+          <span>Đã khôi phục bài làm gần nhất</span>
+          <button
+            type="button"
+            onClick={() => setRestoredToast(false)}
+            className="ml-1 text-slate-400 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
     </div>
   );

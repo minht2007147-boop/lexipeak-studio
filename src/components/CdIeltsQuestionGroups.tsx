@@ -9,11 +9,13 @@ import {
   GripHorizontal,
   X,
   Check,
+  ChevronsUpDown,
 } from 'lucide-react';
 import { countWords } from '@/lib/grading';
 import {
   ChipMatchingGroup,
   ErrorCorrectionTableGroup,
+  HeadingMatchingGroup,
   InlineClozeGroup,
   QuestionGroup,
   RadioMatrixGroup,
@@ -59,9 +61,264 @@ function ResultBadge({ res }: { res: GradedQuestionResult }) {
   );
 }
 
+/* ---------- 0. MATCHING HEADINGS (i-ix) WITH SHARED LIST + ROMAN TABLE ---------- */
+function HeadingMatchingView({
+  group,
+  props,
+}: {
+  group: HeadingMatchingGroup;
+  props: SharedRenderProps;
+}) {
+  const {
+    answers,
+    setAnswer,
+    flaggedQuestions,
+    toggleFlag,
+    focusedQuestionId,
+    setFocusedQuestionId,
+    showHints,
+    submitted,
+    gradedResults,
+  } = props;
+
+  const exampleHeadingLabels = new Set(
+    (group.headingExamples || []).map((e) => e.headingLabel.toLowerCase())
+  );
+  const chosenHeadingLabels = new Set<string>();
+  group.questions.forEach((q) => {
+    const v = answers[q.id];
+    if (typeof v === 'string' && v.trim()) {
+      chosenHeadingLabels.add(v.trim().toLowerCase());
+    }
+  });
+
+  return (
+    <div className="space-y-3.5 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <h3 className="text-xs font-extrabold uppercase tracking-wider text-indigo-700">
+          {group.title}
+        </h3>
+        <span className="text-[11px] font-semibold text-slate-500">
+          Chọn tiêu đề (i–ix) phù hợp cho từng đoạn
+        </span>
+      </div>
+
+      {/* Shared List of Headings Box */}
+      <div
+        id="list-of-headings-box"
+        className="exam-surface-card rounded-xl border border-indigo-200/90 bg-indigo-50/35 p-3.5 space-y-2"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-800">
+            List of Headings
+          </div>
+          {group.headingExamples && group.headingExamples.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              {group.headingExamples.map((ex) => (
+                <span
+                  key={`${ex.sectionLabel}-${ex.headingLabel}`}
+                  className="rounded-md bg-slate-800 px-2 py-0.5 font-mono font-bold text-white"
+                >
+                  Example: {ex.sectionLabel} = {ex.headingLabel}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <ul className="space-y-1 text-[0.9em] leading-snug">
+          {group.listOfHeadings.map((h) => {
+            const lower = h.label.toLowerCase();
+            const isExample = exampleHeadingLabels.has(lower);
+            const isChosen = chosenHeadingLabels.has(lower);
+            return (
+              <li
+                key={h.label}
+                className={`flex items-baseline gap-2 rounded-md px-2 py-1 transition ${
+                  isExample
+                    ? 'bg-slate-200/60 text-slate-500 line-through'
+                    : isChosen
+                    ? 'bg-emerald-50/80 text-slate-500 line-through'
+                    : 'text-slate-800'
+                }`}
+              >
+                <span className="w-7 shrink-0 font-mono text-xs font-extrabold text-indigo-700 no-underline inline-block">
+                  {h.label}.
+                </span>
+                <HighlightableText
+                  blockId={`heading-opt-${group.id}-${h.label}`}
+                  text={h.text}
+                  as="span"
+                />
+                {isExample && (
+                  <span className="ml-auto shrink-0 rounded bg-slate-300/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 no-underline">
+                    Ví dụ
+                  </span>
+                )}
+                {!isExample && isChosen && (
+                  <span className="ml-auto shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 no-underline">
+                    Đã chọn
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {/* Compact Inline Selectable Roman-Numeral Table */}
+      <div className="overflow-x-auto rounded-xl border border-slate-300 shadow-2xs">
+        <table className="w-full border-collapse text-left">
+          <thead className="sticky top-0 z-10">
+            <tr className="bg-indigo-600 text-white">
+              <th className="w-36 px-3 py-2 text-xs font-extrabold uppercase tracking-wider">
+                Section
+              </th>
+              <th className="border-l border-indigo-500/70 px-3 py-2 text-xs font-extrabold uppercase tracking-wider">
+                Chọn Roman Numeral ({group.romanOptions.join(', ')})
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200">
+            {group.questions.map((q) => {
+              const selectedVal = typeof answers[q.id] === 'string' ? (answers[q.id] as string) : '';
+              const res = gradedResults?.[q.id];
+              const flagged = flaggedQuestions[q.id];
+              const isFocused = focusedQuestionId === q.id;
+
+              return (
+                <React.Fragment key={q.id}>
+                  <tr
+                    id={`question-anchor-${q.id}`}
+                    data-question-id={q.id}
+                    onClick={() => setFocusedQuestionId(q.id)}
+                    className={`transition even:bg-slate-50/50 hover:bg-indigo-50/35 ${
+                      res
+                        ? res.isCorrect
+                          ? 'bg-emerald-50/40'
+                          : 'bg-rose-50/35'
+                        : isFocused
+                        ? 'bg-indigo-50/50'
+                        : ''
+                    }`}
+                  >
+                    <td className="px-3 py-2.5 text-xs font-bold">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-5 min-w-[1.5rem] items-center justify-center rounded bg-slate-900 px-1 font-mono text-[11px] font-extrabold text-white">
+                            {q.number}
+                          </span>
+                          <span>{q.prompt}</span>
+                        </div>
+                        <button
+                          type="button"
+                          data-hl-ignore="true"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFlag(q.id);
+                          }}
+                          className={`rounded p-1 ${
+                            flagged ? 'bg-amber-100 text-amber-700' : 'text-slate-300 hover:text-slate-600'
+                          }`}
+                        >
+                          <Flag className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </td>
+                    <td className="border-l border-slate-200 px-3 py-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {group.romanOptions.map((rom) => {
+                          const isSelected = selectedVal === rom;
+                          const usedElsewhere =
+                            !isSelected &&
+                            chosenHeadingLabels.has(rom.toLowerCase());
+                          const isOfficial = Boolean(
+                            res && res.correctDisplay.toLowerCase() === rom.toLowerCase()
+                          );
+
+                          let cls = isSelected
+                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
+                            : usedElsewhere
+                            ? 'border-slate-200 bg-slate-100 text-slate-400 line-through hover:border-indigo-300'
+                            : 'border-slate-300 bg-white text-slate-800 hover:border-indigo-500 hover:bg-indigo-50';
+
+                          if (res) {
+                            if (isOfficial) {
+                              cls = 'border-emerald-600 bg-emerald-600 text-white';
+                            } else if (isSelected && !res.isCorrect) {
+                              cls = 'border-rose-600 bg-rose-600 text-white';
+                            }
+                          }
+
+                          return (
+                            <button
+                              key={rom}
+                              type="button"
+                              id={`heading-btn-${q.number}-${rom}`}
+                              disabled={submitted}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setFocusedQuestionId(q.id);
+                                setAnswer(q.id, isSelected ? '' : rom);
+                              }}
+                              className={`min-w-[2.1rem] rounded-md border px-2 py-1 font-mono text-xs font-extrabold transition ${cls}`}
+                            >
+                              {rom}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </td>
+                  </tr>
+                  {((showHints && !submitted && q.hintVi) || res) && (
+                    <tr className="bg-slate-50/80">
+                      <td colSpan={2} className="px-3.5 py-2 text-xs">
+                        {res ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <ResultBadge res={res} />
+                            <span className="font-mono font-bold text-indigo-800">
+                              Đáp án: {res.correctDisplay}
+                            </span>
+                            {res.explanationVi && (
+                              <span className="text-slate-600">— {res.explanationVi}</span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-amber-800">
+                            <strong>Gợi ý:</strong> {q.hintVi}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 /* ---------- 1. INLINE FILL-IN-THE-BLANK CLOZE / SUMMARY ---------- */
 function InlineClozeView({ group, props }: { group: InlineClozeGroup; props: SharedRenderProps }) {
   const { answers, setAnswer, focusedQuestionId, setFocusedQuestionId, submitted, gradedResults, showHints, retryOnlyIds } = props;
+
+  const advanceToNextBlank = (currentNum: number) => {
+    const ordered = group.questions.map((q) => q.number);
+    const idx = ordered.indexOf(currentNum);
+    if (idx === -1) return;
+    for (let step = 1; step < ordered.length; step++) {
+      const nextNum = ordered[(idx + step) % ordered.length];
+      const nextEl = document.getElementById(`cloze-input-${nextNum}`) as HTMLInputElement | null;
+      if (nextEl && !nextEl.disabled) {
+        nextEl.focus();
+        nextEl.select();
+        return;
+      }
+    }
+  };
 
   return (
     <div className="space-y-4 py-2">
@@ -73,24 +330,6 @@ function InlineClozeView({ group, props }: { group: InlineClozeGroup; props: Sha
           Câu {group.questions[0].number}–{group.questions[group.questions.length - 1].number}
         </span>
       </div>
-
-      {group.wordBox && group.wordBox.length > 0 && (
-        <div className="exam-surface-card rounded-xl border border-slate-300 bg-slate-50 p-3">
-          <div className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-            Word Box (Chọn từ gốc & chia đúng dạng từ)
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {group.wordBox.map((w) => (
-              <span
-                key={w}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs font-extrabold text-slate-900"
-              >
-                {w}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="space-y-4 text-[1em] leading-[2.15]">
         {group.paragraphs.map((para, pIdx) => {
@@ -148,6 +387,12 @@ function InlineClozeView({ group, props }: { group: InlineClozeGroup; props: Sha
                     value={rawVal}
                     onFocus={() => setFocusedQuestionId(q.id)}
                     onChange={(e) => setAnswer(q.id, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        advanceToNextBlank(q.number);
+                      }
+                    }}
                     placeholder={String(q.number)}
                     aria-label={`Câu ${q.number}`}
                     style={{ width: `${widthPx}px` }}
@@ -226,11 +471,13 @@ function InlineClozeView({ group, props }: { group: InlineClozeGroup; props: Sha
   );
 }
 
-/* ---------- 2. BLUE-HEADER INTERACTIVE RADIO MATRIX TABLE ---------- */
+/* ---------- 2. STICKY BLUE-HEADER INTERACTIVE RADIO MATRIX TABLE ---------- */
 function RadioMatrixView({ group, props }: { group: RadioMatrixGroup; props: SharedRenderProps }) {
   const { answers, setAnswer, flaggedQuestions, toggleFlag, focusedQuestionId, setFocusedQuestionId, showHints, submitted, gradedResults } = props;
 
-  const hasLongLegend = group.optionLegend.some((o) => o.text.trim() !== o.label.trim());
+  const hasLongLegend =
+    !group.companyLegend &&
+    group.optionLegend.some((o) => o.text.trim() !== o.label.trim());
 
   return (
     <div className="space-y-2.5 py-2">
@@ -249,9 +496,31 @@ function RadioMatrixView({ group, props }: { group: RadioMatrixGroup; props: Sha
         )}
       </div>
 
+      {/* Compact 3-Column List of Companies Legend (IELTS-R02 Q36-40) */}
+      {group.companyLegend && group.companyLegend.length > 0 && (
+        <div
+          id="company-legend-box"
+          className="exam-surface-card rounded-xl border border-indigo-200/80 bg-indigo-50/35 p-3 space-y-1.5"
+        >
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-800">
+            List of Companies
+          </div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3 text-xs">
+            {group.companyLegend.map((c) => (
+              <div key={c.label} className="flex items-center gap-1.5">
+                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-indigo-600 font-mono text-[11px] font-extrabold text-white">
+                  {c.label}
+                </span>
+                <span className="font-semibold text-slate-800 truncate">{c.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-xl border border-slate-300 shadow-2xs">
         <table className="w-full border-collapse text-left">
-          <thead>
+          <thead className="sticky top-0 z-10">
             <tr className="bg-indigo-600 text-white">
               <th className="px-3.5 py-2.5 text-xs font-extrabold uppercase tracking-wider">
                 Nhận định / Câu hỏi
@@ -259,7 +528,7 @@ function RadioMatrixView({ group, props }: { group: RadioMatrixGroup; props: Sha
               {group.optionLabels.map((lbl) => (
                 <th
                   key={lbl}
-                  className="w-14 border-l border-indigo-500/70 px-2 py-2.5 text-center font-mono text-xs font-extrabold"
+                  className="w-12 sm:w-14 border-l border-indigo-500/70 px-1.5 py-2.5 text-center font-mono text-xs font-extrabold"
                 >
                   {lbl}
                 </th>
@@ -279,14 +548,14 @@ function RadioMatrixView({ group, props }: { group: RadioMatrixGroup; props: Sha
                     id={`question-anchor-${q.id}`}
                     data-question-id={q.id}
                     onClick={() => setFocusedQuestionId(q.id)}
-                    className={`transition ${
+                    className={`transition even:bg-slate-50/50 hover:bg-indigo-50/35 ${
                       res
                         ? res.isCorrect
                           ? 'bg-emerald-50/40'
                           : 'bg-rose-50/35'
                         : isFocused
-                        ? 'bg-indigo-50/45'
-                        : 'hover:bg-slate-50/80'
+                        ? 'bg-indigo-50/55'
+                        : ''
                     }`}
                   >
                     <td className="px-3.5 py-2.5 text-[0.95em] leading-snug">
@@ -402,11 +671,12 @@ function RadioMatrixView({ group, props }: { group: RadioMatrixGroup; props: Sha
   );
 }
 
-/* ---------- 3. DRAG-AND-DROP + CLICK-TO-PLACE CHIPS ---------- */
+/* ---------- 3. ZERO-TRUNCATION DRAG-AND-DROP + CLICK-TO-PLACE CHIPS ---------- */
 function ChipMatchingView({ group, props }: { group: ChipMatchingGroup; props: SharedRenderProps }) {
   const { answers, setAnswer, flaggedQuestions, toggleFlag, focusedQuestionId, setFocusedQuestionId, showHints, submitted, gradedResults } = props;
   const [armedLabel, setArmedLabel] = useState<string | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
+  const [compactPool, setCompactPool] = useState(false);
 
   const usedLabels = new Set<string>();
   group.questions.forEach((q) => {
@@ -429,18 +699,29 @@ function ChipMatchingView({ group, props }: { group: ChipMatchingGroup; props: S
         <h3 className="text-xs font-extrabold uppercase tracking-wider text-indigo-700">
           {group.title}
         </h3>
-        {armedLabel && !submitted && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
-            Đang chọn [{armedLabel}] — Bấm vào ô trống để đặt
-            <button type="button" onClick={() => setArmedLabel(null)}>
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {armedLabel && !submitted && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
+              Đang chọn [{armedLabel}] — Bấm vào ô trống
+              <button type="button" onClick={() => setArmedLabel(null)}>
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+          <button
+            type="button"
+            id={`toggle-pool-compact-${group.id}`}
+            onClick={() => setCompactPool((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+          >
+            <ChevronsUpDown className="h-3 w-3" />
+            {compactPool ? 'Xem đủ' : 'Thu gọn'}
+          </button>
+        </div>
       </div>
 
       {group.exampleItem && (
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 leading-relaxed">
           <span className="mr-1.5 inline-flex items-center rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
             0 = {group.exampleItem.label}
           </span>
@@ -448,12 +729,12 @@ function ChipMatchingView({ group, props }: { group: ChipMatchingGroup; props: S
         </div>
       )}
 
-      {/* Draggable / Clickable Pool */}
+      {/* Draggable / Clickable Pool — 100% Full Readable Text by Default */}
       <div className="exam-surface-card rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2">
         <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
           {group.poolTitle} (Kéo thả hoặc bấm chọn)
         </div>
-        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+        <div className={compactPool ? 'grid grid-cols-1 gap-1.5 sm:grid-cols-2' : 'grid grid-cols-1 gap-2'}>
           {group.choices.map((c) => {
             const isUsed = usedLabels.has(c.label);
             const isArmed = armedLabel === c.label;
@@ -471,7 +752,7 @@ function ChipMatchingView({ group, props }: { group: ChipMatchingGroup; props: S
                   setArmedLabel((prev) => (prev === c.label ? null : c.label));
                 }}
                 disabled={submitted}
-                className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left text-xs transition ${
                   isArmed
                     ? 'border-indigo-600 bg-indigo-50 ring-2 ring-indigo-500/25'
                     : isUsed
@@ -486,7 +767,9 @@ function ChipMatchingView({ group, props }: { group: ChipMatchingGroup; props: S
                 >
                   {isUsed ? <Check className="h-3 w-3" /> : c.label}
                 </span>
-                <span className="line-clamp-2 leading-snug">{c.text}</span>
+                <span className={compactPool ? 'line-clamp-2 leading-snug' : 'leading-relaxed whitespace-normal'}>
+                  {c.text}
+                </span>
               </button>
             );
           })}
@@ -564,7 +847,7 @@ function ChipMatchingView({ group, props }: { group: ChipMatchingGroup; props: S
                       if (!submitted) setAnswer(q.id, '');
                     }}
                     title={submitted ? undefined : 'Bấm để trả lại vào danh sách'}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg border-2 px-3 py-2 text-left text-xs font-semibold transition ${
+                    className={`flex w-full items-start justify-between gap-2 rounded-lg border-2 px-3 py-2 text-left text-xs font-semibold transition ${
                       res
                         ? res.isCorrect
                           ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
@@ -572,13 +855,13 @@ function ChipMatchingView({ group, props }: { group: ChipMatchingGroup; props: S
                         : 'border-indigo-500 bg-indigo-50 text-indigo-950 hover:bg-indigo-100'
                     }`}
                   >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-indigo-600 font-mono text-[11px] font-extrabold text-white">
+                    <span className="flex items-start gap-2 min-w-0">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-indigo-600 font-mono text-[11px] font-extrabold text-white">
                         {placedChoice.label}
                       </span>
-                      <span className="truncate">{placedChoice.text}</span>
+                      <span className="leading-relaxed whitespace-normal">{placedChoice.text}</span>
                     </span>
-                    {!submitted && <X className="h-3.5 w-3.5 shrink-0 text-indigo-600" />}
+                    {!submitted && <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />}
                   </button>
                 ) : (
                   <div
@@ -638,7 +921,7 @@ function ErrorCorrectionTableView({
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-300">
         <table className="w-full border-collapse text-left text-xs">
-          <thead>
+          <thead className="sticky top-0 z-10">
             <tr className="bg-indigo-600 text-white">
               <th className="w-16 px-3 py-2.5 font-extrabold">Câu</th>
               <th className="w-20 border-l border-indigo-500/70 px-2 py-2.5 font-extrabold">Dòng</th>
@@ -660,7 +943,7 @@ function ErrorCorrectionTableView({
               const flagged = flaggedQuestions[q.id];
               return (
                 <React.Fragment key={q.id}>
-                  <tr id={`question-anchor-${q.id}`} data-question-id={q.id} className="hover:bg-slate-50/70">
+                  <tr id={`question-anchor-${q.id}`} data-question-id={q.id} className="even:bg-slate-50/50 hover:bg-indigo-50/30">
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono font-extrabold text-slate-900">{q.number}</span>
@@ -762,6 +1045,16 @@ function StandardQuestionListView({
             ? 'Writing'
             : String(q.number);
 
+        const useTwoColMcq =
+          q.type === 'mcq' &&
+          q.options &&
+          q.options.length === 4 &&
+          q.options.every((o) => o.text.length <= 75);
+
+        const inputText = typeof val === 'string' ? val : '';
+        const inputWordCount = countWords(inputText);
+        const inputExceeded = Boolean(q.maxWords && inputWordCount > q.maxWords);
+
         return (
           <div
             key={q.id}
@@ -794,7 +1087,7 @@ function StandardQuestionListView({
                   e.stopPropagation();
                   toggleFlag(q.id);
                 }}
-                title="Đánh dấu xem lại"
+                title="Đánh dấu xem lại (Alt+F)"
                 className={`shrink-0 rounded p-1 transition ${
                   flagged
                     ? 'bg-amber-100 text-amber-700'
@@ -812,9 +1105,13 @@ function StandardQuestionListView({
               </div>
             )}
 
-            {/* Compact Uncluttered MCQ (no heavy box around each option) */}
+            {/* Compact Uncluttered MCQ (2-col for short options, 1-col for long options) */}
             {q.type === 'mcq' && q.options && (
-              <div className="mt-2.5 space-y-1 pl-2 sm:pl-9">
+              <div
+                className={`mt-2.5 pl-2 sm:pl-9 ${
+                  useTwoColMcq ? 'grid grid-cols-1 gap-1.5 sm:grid-cols-2' : 'space-y-1'
+                }`}
+              >
                 {q.options.map((opt) => {
                   const checked = val === opt.label;
                   return (
@@ -822,7 +1119,7 @@ function StandardQuestionListView({
                       key={opt.label}
                       className={`flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-[0.93em] transition ${
                         checked
-                          ? 'bg-indigo-50 text-indigo-950 font-semibold'
+                          ? 'bg-indigo-50 text-indigo-950 font-semibold ring-1 ring-indigo-300'
                           : 'hover:bg-slate-100/80'
                       }`}
                     >
@@ -899,28 +1196,42 @@ function StandardQuestionListView({
               </div>
             )}
 
-            {/* Standalone Short Input */}
+            {/* Standalone Short Answer Input with Live Word-Count Badge INSIDE Input */}
             {q.type === 'input' && (
-              <div className="mt-2.5 flex items-center gap-2 pl-2 sm:pl-9">
-                <input
-                  type="text"
-                  disabled={submitted}
-                  value={typeof val === 'string' ? val : ''}
-                  onChange={(e) => setAnswer(q.id, e.target.value)}
-                  placeholder={q.placeholder || 'Nhập đáp án...'}
-                  className="w-full max-w-md rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 focus:border-indigo-600 focus:outline-none disabled:bg-slate-100"
-                />
-                {q.maxWords && (
-                  <span
-                    className={`shrink-0 rounded px-2 py-0.5 font-mono text-[11px] font-bold ${
-                      countWords(typeof val === 'string' ? val : '') > q.maxWords
-                        ? 'bg-rose-100 text-rose-700'
-                        : 'bg-slate-100 text-slate-600'
+              <div className="mt-2.5 pl-2 sm:pl-9">
+                <div className="relative flex w-full max-w-lg items-center">
+                  <input
+                    type="text"
+                    id={`short-input-${q.number}`}
+                    disabled={submitted}
+                    value={inputText}
+                    onChange={(e) => setAnswer(q.id, e.target.value)}
+                    placeholder={q.placeholder || 'Nhập đáp án...'}
+                    className={`w-full rounded-lg border bg-white py-2 pl-3 text-sm font-semibold text-slate-900 focus:outline-none disabled:bg-slate-100 ${
+                      q.maxWords ? 'pr-36' : 'pr-3'
+                    } ${
+                      inputExceeded
+                        ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                        : 'border-slate-300 focus:border-indigo-600'
                     }`}
-                  >
-                    {countWords(typeof val === 'string' ? val : '')}/{q.maxWords} từ
-                  </span>
-                )}
+                  />
+                  {q.maxWords && (
+                    <span
+                      id={`word-count-badge-${q.number}`}
+                      className={`pointer-events-none absolute right-2 rounded-md px-2 py-0.5 font-mono text-[11px] font-bold transition ${
+                        inputWordCount === 0
+                          ? 'bg-slate-100 text-slate-500'
+                          : inputExceeded
+                          ? 'bg-rose-100 text-rose-700 ring-1 ring-rose-300'
+                          : 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200'
+                      }`}
+                    >
+                      {inputExceeded
+                        ? `${inputWordCount}/${q.maxWords} từ · Quá giới hạn`
+                        : `${inputWordCount}/${q.maxWords} từ`}
+                    </span>
+                  )}
+                </div>
               </div>
             )}
 
@@ -938,7 +1249,7 @@ function StandardQuestionListView({
                 <textarea
                   rows={q.writingType === 'essay' ? 14 : 9}
                   disabled={submitted}
-                  value={typeof val === 'string' ? val : ''}
+                  value={inputText}
                   onChange={(e) => setAnswer(q.id, e.target.value)}
                   placeholder={
                     q.writingType === 'table-report'
@@ -953,12 +1264,12 @@ function StandardQuestionListView({
                   </span>
                   <span
                     className={`rounded-full px-2.5 py-0.5 font-mono font-bold ${
-                      countWords(typeof val === 'string' ? val : '') >= (q.minWords || 150)
+                      inputWordCount >= (q.minWords || 150)
                         ? 'bg-emerald-100 text-emerald-800'
                         : 'bg-amber-100 text-amber-800'
                     }`}
                   >
-                    {countWords(typeof val === 'string' ? val : '')} words
+                    {inputWordCount} words
                   </span>
                 </div>
               </div>
@@ -1041,6 +1352,9 @@ export function CdIeltsQuestionGroups({
   return (
     <div className="space-y-5">
       {groups.map((g) => {
+        if (g.kind === 'heading-matching') {
+          return <HeadingMatchingView key={g.id} group={g} props={props} />;
+        }
         if (g.kind === 'inline-cloze') {
           return <InlineClozeView key={g.id} group={g} props={props} />;
         }

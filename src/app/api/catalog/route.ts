@@ -16,6 +16,9 @@ export async function GET() {
     exams.sort((a, b) => {
       if (a.featured && !b.featured) return -1;
       if (!a.featured && b.featured) return 1;
+      const pa = a.displayPriority ?? (a.slug === 'ielts-reading-texting-the-television' ? 2 : 99);
+      const pb = b.displayPriority ?? (b.slug === 'ielts-reading-texting-the-television' ? 2 : 99);
+      if (pa !== pb) return pa - pb;
       return b.durationMin - a.durationMin;
     });
     return NextResponse.json({ exams });

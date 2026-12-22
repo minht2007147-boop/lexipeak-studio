@@ -124,13 +124,15 @@ export async function ensureCatalogSeeded(): Promise<void> {
       const featuredContentRef = adminDb
         .collection('exam_contents')
         .doc('de-chon-dtqg-an-giang-2026-2027-vong-2');
+      const ieltsR02Ref = adminDb.collection('exams').doc('ielts-reading-texting-the-television');
       const vocabCheck = await adminDb.collection('vocab_cards').limit(1).get();
-      const [featuredSnap, contentSnap] = await Promise.all([
+      const [featuredSnap, contentSnap, ieltsR02Snap] = await Promise.all([
         featuredRef.get(),
         featuredContentRef.get(),
+        ieltsR02Ref.get(),
       ]);
 
-      if (featuredSnap.exists && contentSnap.exists && !vocabCheck.empty) {
+      if (featuredSnap.exists && contentSnap.exists && ieltsR02Snap.exists && !vocabCheck.empty) {
         return;
       }
 
@@ -143,7 +145,7 @@ export async function ensureCatalogSeeded(): Promise<void> {
         batch.set(adminDb.collection('vocab_cards').doc(card.cardId), card, { merge: true });
       }
       await batch.commit();
-      console.log('Seeded LexiPeak catalog (7 exams + 12 C1/C2 flashcards) into Firestore.');
+      console.log('Seeded LexiPeak catalog (8 exams + 12 C1/C2 flashcards) into Firestore.');
     } catch (err) {
       seedPromise = null;
       console.error('Failed to auto-seed catalog:', err);

@@ -70,6 +70,10 @@ export interface ExamPart {
   passageTitle?: string;
   passageSource?: string;
   passageParagraphs?: string[];
+  passage?: { label?: string; text?: string; sentences?: string[] }[];
+  listOfHeadings?: { label: string; text: string }[];
+  headingExamples?: { sectionLabel: string; headingLabel: string }[];
+  companyLegend?: { label: string; name: string }[];
   numberedLines?: { lineNumber: number; text: string }[];
   exampleRow?: { no: string; line: string; mistake: string; correction: string };
   wordBox?: string[];
@@ -104,6 +108,7 @@ export interface ExamSummary {
   access: ExamAccess;
   mode: ExamFormatMode;
   featured: boolean;
+  displayPriority?: number;
   isPublic: boolean;
   durationMin: number;
   questionCount: number;

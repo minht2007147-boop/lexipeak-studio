@@ -11,12 +11,23 @@ export interface InlineClozeGroup {
   wordBox?: string[];
 }
 
+export interface HeadingMatchingGroup {
+  kind: 'heading-matching';
+  id: string;
+  title: string;
+  listOfHeadings: { label: string; text: string }[];
+  headingExamples?: { sectionLabel: string; headingLabel: string }[];
+  romanOptions: string[];
+  questions: ExamQuestion[];
+}
+
 export interface RadioMatrixGroup {
   kind: 'radio-matrix';
   id: string;
   title: string;
   optionLabels: string[];
   optionLegend: { label: string; text: string }[];
+  companyLegend?: { label: string; name: string }[];
   questions: ExamQuestion[];
 }
 
@@ -44,12 +55,14 @@ export interface StandardQuestionGroup {
 
 export type QuestionGroup =
   | InlineClozeGroup
+  | HeadingMatchingGroup
   | RadioMatrixGroup
   | ChipMatchingGroup
   | ErrorCorrectionTableGroup
   | StandardQuestionGroup;
 
 const BLANK_TOKEN_RE = /\((\d+)\)\s*_{3,}/g;
+const ROMAN_RE = /^(i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii)$/i;
 
 function extractBlankNumbers(text: string): number[] {
   const nums: number[] = [];
@@ -71,6 +84,11 @@ function optionsMatchIdentically(a: ExamQuestion, b: ExamQuestion): boolean {
   return true;
 }
 
+function isRomanHeadingQuestion(q: ExamQuestion): boolean {
+  if (q.type !== 'mcq' || !q.options || q.options.length < 3) return false;
+  return q.options.every((o) => ROMAN_RE.test(o.label.trim()));
+}
+
 function isMatrixEligible(q: ExamQuestion): boolean {
   if (q.type !== 'mcq' || !q.options) return false;
   if (q.options.length < 2 || q.options.length > 6) return false;
@@ -79,6 +97,7 @@ function isMatrixEligible(q: ExamQuestion): boolean {
 
 /**
  * Classifies an ExamPart's questions into crisp CD-IELTS interactive groups:
+ * - heading-matching: Matching Headings (i-ix) with shared List of Headings box & inline Roman-numeral table
  * - inline-cloze: summaryPassage or passageParagraphs containing (N) ______ blanks
  * - chip-matching: sentenceChoices / missingParagraphs drag-and-drop & click-to-place chips
  * - radio-matrix: 3+ consecutive MCQ questions with identical short option sets (T/F/NG, M/F/B, A-D, A-F)
@@ -94,6 +113,27 @@ export function buildPartQuestionGroups(
   let passageMovedToRight = false;
 
   const isVisible = (q: ExamQuestion) => !retryOnlyIds || retryOnlyIds.has(q.id);
+
+  // 0. Check Matching Headings (listOfHeadings + Roman numeral options)
+  const headingGroups: HeadingMatchingGroup[] = [];
+  if (part.listOfHeadings && part.listOfHeadings.length > 0) {
+    const headingQs = part.questions.filter((q) => isRomanHeadingQuestion(q));
+    if (headingQs.length > 0) {
+      headingQs.forEach((q) => consumedIds.add(q.id));
+      const visibleHeadingQs = headingQs.filter(isVisible);
+      if (visibleHeadingQs.length > 0) {
+        headingGroups.push({
+          kind: 'heading-matching',
+          id: `headings-${part.id}`,
+          title: `Questions ${headingQs[0].number}–${headingQs[headingQs.length - 1].number} · Matching Headings`,
+          listOfHeadings: part.listOfHeadings,
+          headingExamples: part.headingExamples,
+          romanOptions: headingQs[0].options?.map((o) => o.label) || part.listOfHeadings.map((h) => h.label),
+          questions: visibleHeadingQs,
+        });
+      }
+    }
+  }
 
   // 1. Check summaryPassage for inline blanks (Listening Part 4 Q26-35, Reading Part 4 Q95-100)
   if (part.summaryPassage) {
@@ -112,7 +152,7 @@ export function buildPartQuestionGroups(
         inlineClozeGroups.push({
           kind: 'inline-cloze',
           id: `cloze-summary-${part.id}`,
-          title: 'Hoàn thành văn bản tóm tắt (Điền trực tiếp vào chỗ trống)',
+          title: 'Hoàn thành văn bản tóm tắt (Điền trực tiếp · Nhấn Enter để chuyển ô)',
           paragraphs: part.summaryPassage.split('\n\n').filter(Boolean),
           questionsByNumber: qMap,
           questions: matched,
@@ -143,8 +183,8 @@ export function buildPartQuestionGroups(
           kind: 'inline-cloze',
           id: `cloze-passage-${part.id}`,
           title: part.wordBox
-            ? 'Điền dạng đúng của từ trong hộp (Word Formation)'
-            : 'Điền 1 từ phù hợp trực tiếp vào đoạn văn (Open Cloze)',
+            ? 'Điền dạng đúng của từ trong Word Box bên trái (Nhấn Enter để chuyển ô)'
+            : 'Điền 1 từ phù hợp trực tiếp vào đoạn văn (Nhấn Enter để chuyển ô)',
           paragraphs: part.passageParagraphs,
           questionsByNumber: qMap,
           questions: matched,
@@ -221,12 +261,17 @@ export function buildPartQuestionGroups(
         j++;
       }
       if (run.length >= 3 && q.options) {
+        const optLabels = q.options.map((o) => o.label);
+        const matchesCompanyLegend =
+          Boolean(part.companyLegend && part.companyLegend.length > 0) &&
+          part.companyLegend!.every((c) => optLabels.includes(c.label));
         orderedGroups.push({
           kind: 'radio-matrix',
           id: `matrix-${part.id}-${q.number}`,
-          title: `Câu ${run[0].number}–${run[run.length - 1].number}`,
-          optionLabels: q.options.map((o) => o.label),
+          title: `Questions ${run[0].number}–${run[run.length - 1].number}`,
+          optionLabels: optLabels,
           optionLegend: q.options.map((o) => ({ label: o.label, text: o.text })),
+          companyLegend: matchesCompanyLegend ? part.companyLegend : undefined,
           questions: run,
         });
         i = j;
@@ -241,7 +286,6 @@ export function buildPartQuestionGroups(
       const nxt = remaining[j];
       if (nxt.type === 'error-correction') break;
       if (isMatrixEligible(nxt)) {
-        // Peek ahead: if 3+ identical follow, break for matrix
         let k = j + 1;
         let sameCount = 1;
         while (k < remaining.length && isMatrixEligible(remaining[k]) && optionsMatchIdentically(nxt, remaining[k])) {
@@ -261,16 +305,14 @@ export function buildPartQuestionGroups(
     i = j;
   }
 
-  // Keep passage/summary inline-cloze in natural order:
-  // If summary cloze is for Reading Part 4 (Q95-100 after MCQ Q88-94), put it after standard MCQs
   const finalGroups: QuestionGroup[] = [];
   const passageClozes = inlineClozeGroups.filter((g) => g.source === 'passage');
   const summaryClozes = inlineClozeGroups.filter((g) => g.source === 'summary');
 
+  finalGroups.push(...headingGroups);
   finalGroups.push(...passageClozes);
   finalGroups.push(...chipMatchingGroups);
   finalGroups.push(...orderedGroups);
-  // Keep summary cloze visible if not retrying or if at least one blank is in retryOnlyIds
   for (const sc of summaryClozes) {
     if (!retryOnlyIds || sc.questions.some((q) => retryOnlyIds.has(q.id))) {
       finalGroups.push(sc);
